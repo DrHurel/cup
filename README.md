@@ -44,7 +44,7 @@ the root `Makefile`. Adding components on different branches therefore produces
 no rebase/merge conflicts in a shared build file. Objects land under
 `build/<mode>/obj`, archives under `build/<mode>/lib`, and binaries under
 `build/<mode>/bin` — the same `build/<mode>` layout as the CMake backend, so
-`cup build|run|test|clean [Debug|Release|Coverage]` work identically either way.
+`cup build|run|test|clean [Debug|Release|Coverage|Asan|Tsan]` work identically either way.
 
 ## Supported platforms
 
@@ -221,8 +221,41 @@ cup completion <install|bash|zsh|fish|powershell>  install or print shell comple
 cup --version, -v                  print cup's version and the commit it was built from
 ```
 
-`MODE` is `Debug` (default), `Release`, or `Coverage`; each gets its own
-`build/<MODE>` tree.
+`MODE` is `Debug` (default), `Release`, `Coverage`, `Asan`, or `Tsan`; each
+gets its own `build/<MODE>` tree.
+
+## Sanitizers
+
+Two modes build the project with the compiler's sanitizers, so a bug the tests
+run into fails them with a report instead of passing unnoticed:
+
+```sh
+cup test Asan       # memory errors, leaks and undefined behaviour (AddressSanitizer + UBSan)
+cup test Tsan       # data races (ThreadSanitizer)
+cup run Asan app    # an app works too
+```
+
+They are separate modes because ThreadSanitizer cannot be combined with
+AddressSanitizer.
+
+- **Existing projects need no change.** cup passes the flags itself, so the
+  modes also work in projects created before they existed or adopted with
+  `cup init`. Build through `cup`: a bare `cmake -DCMAKE_BUILD_TYPE=Asan` or
+  `make MODE=Asan` gets no sanitizer.
+- **Adopted Makefiles** must compile and link with `$(CXXFLAGS_$(MODE))`, or
+  handle `MODE=Asan`/`MODE=Tsan` themselves. cup refuses the mode otherwise,
+  rather than run an uninstrumented build.
+- **Dependencies** built with the project (submodule, CMake download) are
+  instrumented too. Prebuilt ones (apt) are not, which can make ThreadSanitizer
+  report races that aren't there.
+- **Modules projects (C++20/23)**: some undefined-behaviour checks (integer
+  overflow, shifts, division by zero, missing `return`) kill the program with
+  "Illegal instruction" instead of printing a message, because GCC 15 crashes
+  compiling the messages into a module. Run with
+  `ASAN_OPTIONS=handle_sigill=1` to get the file and line.
+- **Static linking** (`-static`) isn't supported by the sanitizers.
+- **Windows** is untested: the sanitizers need runtime libraries that MSYS2's
+  GCC may not ship. Alpine's GCC has none.
 
 ## Adopting an existing project
 

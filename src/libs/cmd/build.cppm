@@ -21,10 +21,11 @@ export namespace cmd {
 // kBuildModes are the build modes commands taking a leading MODE argument
 // accept. Exported so cmd:completion's shell completions stay in sync
 // with parse_mode, the way Go's completion.go reuses build.go's buildModes.
-inline constexpr std::array<std::string_view, 3> kBuildModes = {"Debug", "Release", "Coverage"};
+inline constexpr std::array<std::string_view, 5> kBuildModes = {"Debug", "Release", "Coverage",
+                                                               "Asan", "Tsan"};
 
 // parse_mode peels an optional leading build-mode argument off args
-// (Debug/Release/Coverage), defaulting to Debug. The remaining args are
+// (one of kBuildModes), defaulting to Debug. The remaining args are
 // returned for the caller (e.g. run's app name / "--" separator).
 [[nodiscard]] std::pair<std::string, std::span<const std::string>> parse_mode(
     std::span<const std::string> args);

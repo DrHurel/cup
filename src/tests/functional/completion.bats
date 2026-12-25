@@ -25,6 +25,8 @@
     [[ " ${COMPREPLY[*]} " == *" Debug "* ]]
     [[ " ${COMPREPLY[*]} " == *" Release "* ]]
     [[ " ${COMPREPLY[*]} " == *" Coverage "* ]]
+    [[ " ${COMPREPLY[*]} " == *" Asan "* ]]
+    [[ " ${COMPREPLY[*]} " == *" Tsan "* ]]
 }
 
 @test "bash completion suggests MODE for every mode-taking subcommand, not just build" {
