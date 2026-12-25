@@ -28,6 +28,7 @@ cup run [MODE] [app] [-- args]     build then run an app
 cup test [MODE]                    build then run the test suite (ctest)
 cup retest [MODE]                  wipe build/ then run the test suite
 cup clean                          remove the build/ directory
+cup task [name] [args...]          list the tasks cup.toml declares ([[task]]), or run one
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)
 cup compiler verify                compile the project in the build image

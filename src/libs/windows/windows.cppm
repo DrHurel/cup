@@ -27,11 +27,18 @@ export namespace windows {
                                                             std::span<const std::string> args);
 [[nodiscard]] std::expected<std::string, error::Error> capture_command(
     const std::filesystem::path& dir, std::string_view name, std::span<const std::string> args);
+[[nodiscard]] std::expected<int, error::Error> run_shell_command(
+    const std::filesystem::path& dir, std::string_view command, std::span<const std::string> args);
 
 // quote_arg quotes one argument so the child's C runtime splits it back out
 // unchanged (Process.cpp). Exposed for testing: it is the piece of
 // run_command that has no POSIX counterpart at all.
 [[nodiscard]] std::wstring quote_arg(std::wstring_view arg);
+
+// shell_line builds the text cmd.exe runs for run_shell_command: command as
+// written, then each argument quoted for the program and escaped for cmd.
+// Exposed for testing, like quote_arg.
+[[nodiscard]] std::wstring shell_line(std::wstring_view command, std::span<const std::string> args);
 
 // WinHTTP (Http.cpp): the OS's own client and TLS stack, so cup.exe links no
 // curl/OpenSSL.

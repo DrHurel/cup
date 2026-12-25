@@ -109,6 +109,19 @@ struct CompilerConfig {
     return CompilerConfig{.gcc = floor(gcc), .clang = floor(clang), .verify_image = {}};
 }
 
+// One [[task]]: a command of the project's own, run with `cup task <name>`.
+struct Task {
+    std::string name;
+    std::string command;
+    std::string description;
+
+    // Hand-written on purpose: see the note above DockerImage.
+    friend bool operator==(const Task& lhs, const Task& rhs) {
+        return lhs.name == rhs.name && lhs.command == rhs.command &&
+               lhs.description == rhs.description;
+    }
+};
+
 struct Config {
     std::string name;
     std::string cup_version;
@@ -117,13 +130,14 @@ struct Config {
     std::string build_tool;
     CompilerConfig compiler;
     DockerConfig docker;
+    std::vector<Task> tasks;
 
     // Hand-written on purpose: see the note above DockerImage.
     friend bool operator==(const Config& lhs, const Config& rhs) {
         return lhs.name == rhs.name && lhs.cup_version == rhs.cup_version &&
                lhs.cpp_standard == rhs.cpp_standard && lhs.std_module == rhs.std_module &&
                lhs.build_tool == rhs.build_tool && lhs.compiler == rhs.compiler &&
-               lhs.docker == rhs.docker;
+               lhs.docker == rhs.docker && lhs.tasks == rhs.tasks;
     }
 
     [[nodiscard]] int standard() const { return cpp_standard == 0 ? 23 : cpp_standard; }

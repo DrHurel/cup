@@ -254,6 +254,15 @@ TEST_CASE("bash/zsh/fish completions carry the dynamic command, category, and mo
             std::string::npos);
 }
 
+TEST_CASE("every completion script asks cup for the project's task names", "[cmd][completion]") {
+    for (const auto* shell : {"bash", "zsh", "fish", "powershell"}) {
+        INFO(shell);
+        const auto script = cmd::script_for(shell);
+        REQUIRE(script.has_value());
+        REQUIRE(script->contains("cup task --names"));
+    }
+}
+
 TEST_CASE("the PowerShell completion carries the same lists as bash/zsh/fish",
           "[cmd][completion][powershell]") {
     const std::string ps = cmd::powershell_completion();

@@ -30,6 +30,9 @@ using RunCommandFunc = std::function<std::expected<void, error::Error>(
 using CaptureCommandFunc = std::function<std::expected<std::string, error::Error>(
     const std::filesystem::path&, std::string_view, std::span<const std::string>)>;
 
+using RunShellCommandFunc = std::function<std::expected<int, error::Error>(
+    const std::filesystem::path&, std::string_view, std::span<const std::string>)>;
+
 using HttpGetFunc = std::function<std::expected<std::string, error::Error>(std::string_view)>;
 
 struct Services {
@@ -38,6 +41,9 @@ struct Services {
     // captured; an error if it can't start or exits non-zero.
     RunCommandFunc run_command;
     CaptureCommandFunc capture_command;
+    // Run a command line through the platform's shell (sh, cmd.exe) with
+    // extra arguments appended, inherited stdio; the shell's exit status.
+    RunShellCommandFunc run_shell_command;
 
     // --- network (:net) ---------------------------------------------------
     // GET a URL: cup's User-Agent, a short timeout, http/https only, TLS 1.2

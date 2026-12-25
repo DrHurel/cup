@@ -24,6 +24,7 @@ using project::CompilerConfig;
 using project::Config;
 using project::DockerConfig;
 using project::DockerImage;
+using project::Task;
 using cup::test::TempDir;
 
 [[nodiscard]] std::string slurp(const std::filesystem::path& path) {
@@ -189,7 +190,8 @@ TEST_CASE("config equality accounts for every field", "[project][config][equalit
                                                       .base = "gcc:14",
                                                       .version = 3,
                                                       .hash = "abc",
-                                                      .is_default = true}}}};
+                                                      .is_default = true}}},
+        .tasks = {Task{.name = "lint", .command = "clang-tidy", .description = "lint it"}}};
 
     REQUIRE(base == Config(base));
 
@@ -214,6 +216,10 @@ TEST_CASE("config equality accounts for every field", "[project][config][equalit
         {"image.version", changed([](Config& c) { c.docker.images[0].version = 4; })},
         {"image.hash", changed([](Config& c) { c.docker.images[0].hash = "def"; })},
         {"image.default", changed([](Config& c) { c.docker.images[0].is_default = false; })},
+        {"tasks", changed([](Config& c) { c.tasks.clear(); })},
+        {"task.name", changed([](Config& c) { c.tasks[0].name = "other"; })},
+        {"task.command", changed([](Config& c) { c.tasks[0].command = "true"; })},
+        {"task.description", changed([](Config& c) { c.tasks[0].description.clear(); })},
     };
 
     for (const auto& [field, other] : cases) {
@@ -462,6 +468,51 @@ cpp_standard = 0
     base = "debian:trixie-slim"
     version = 0
 )");
+}
+
+TEST_CASE("the [[task]] tables round-trip in declaration order", "[project][toml][task]") {
+    const Config cfg{
+        .name = "demo",
+        .cpp_standard = 20,
+        .tasks = {Task{.name = "lint", .command = R"(run "a b")", .description = "lint it"},
+                  Task{.name = "build", .command = "one\ntwo\n"}}};
+    const std::string text = project::to_toml(cfg);
+    REQUIRE(text == R"(name = "demo"
+cpp_standard = 20
+
+[[task]]
+  name = "lint"
+  command = "run \"a b\""
+  description = "lint it"
+
+[[task]]
+  name = "build"
+  command = "one\ntwo\n"
+)");
+    const auto parsed = project::parse_config(text);
+    REQUIRE(parsed.has_value());
+    REQUIRE(*parsed == cfg);
+}
+
+TEST_CASE("parse_config rejects an invalid [[task]]", "[project][toml][task]") {
+    const std::vector<std::pair<std::string, std::string>> cases{
+        {"task = 1\n", "array of tables"},
+        {"task = [1]\n", "must be tables"},
+        {"[[task]]\ncommand = \"x\"\n", "task name \"\""},
+        {"[[task]]\nname = \"$(id)\"\ncommand = \"x\"\n", "task name \"$(id)\""},
+        {"[[task]]\nname = \"-x\"\ncommand = \"x\"\n", "task name \"-x\""},
+        {"[[task]]\nname = \"a\"\n", "task \"a\" has no command"},
+        {"[[task]]\nname = \"a\"\ncommand = \" \"\n", "task \"a\" has no command"},
+        {"[[task]]\nname = 3\ncommand = \"x\"\n", "field name has the wrong type"},
+        {"[[task]]\nname = \"a\"\ncommand = \"x\"\n[[task]]\nname = \"a\"\ncommand = \"y\"\n",
+         "task \"a\" is declared twice"},
+    };
+    for (const auto& [toml, message] : cases) {
+        INFO(toml);
+        const auto cfg = project::parse_config("cpp_standard = 20\n" + toml);
+        REQUIRE_FALSE(cfg.has_value());
+        REQUIRE(cfg.error().message().contains(message));
+    }
 }
 
 TEST_CASE("to_toml escapes basic strings like the Go encoder", "[project][toml][parity]") {

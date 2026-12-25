@@ -89,7 +89,9 @@ std::string win_error_message(DWORD code) {
 // argv array, so every argument must survive that round trip — spaces,
 // embedded quotes and the backslashes in front of them alike.
 std::wstring quote_arg(std::wstring_view arg) {
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring_view::npos) {
+    // * and ? need no quotes to be split back, but a MinGW program's runtime
+    // expands them to file names unless they are quoted.
+    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"*?") == std::wstring_view::npos) {
         return std::wstring(arg);
     }
     std::wstring out = L"\"";
@@ -115,6 +117,27 @@ std::wstring quote_arg(std::wstring_view arg) {
     return out;
 }
 
+// Two layers of quoting: quote_arg's, for the program's C runtime, then a ^
+// before every character cmd.exe itself would act on. The quotes are escaped
+// too, so cmd never enters its quoted mode — where ^ stops escaping and
+// %VAR% would still expand.
+std::wstring shell_line(std::wstring_view command, std::span<const std::string> args) {
+    constexpr std::wstring_view kCmdSpecial = L"()[]%!^\"`<>&|;, *?";
+    std::wstring line(command);
+    if (!args.empty()) {
+        line.erase(line.find_last_not_of(L" \t\r\n") + 1);
+    }
+    for (const auto& arg : args) {
+        line += L' ';
+        for (const wchar_t c : quote_arg(widen(arg))) {
+            if (kCmdSpecial.contains(c)) {
+                line += L'^';
+            }
+            line += c;
+        }
+    }
+    return line;
+}
 
 namespace {
 
@@ -154,7 +177,7 @@ struct Handle {
     }
 };
 
-// Starts name with args from dir via CreateProcessW, capturing stdout into
+// Starts the command line cmd from dir via CreateProcessW, capturing stdout into
 // SpawnOutcome::output when capture_output is set (otherwise stdout is
 // inherited). CreateProcessW resolves a bare name like "cmake" against PATH
 // and appends ".exe" itself, so callers spell programs the same way on every
@@ -162,9 +185,7 @@ struct Handle {
 // (CreateProcessW itself fails), the counterpart of the POSIX branch's
 // exec-failure pipe; anything after that is the program's own exit code.
 std::expected<SpawnOutcome, error::Error> spawn_program(const std::filesystem::path& dir,
-                                                         std::string_view name,
-                                                         std::span<const std::string> args,
-                                                         bool capture_output) {
+                                                         std::wstring cmd, bool capture_output) {
     Handle out_read;
     Handle out_write;
     if (capture_output) {
@@ -187,7 +208,6 @@ std::expected<SpawnOutcome, error::Error> spawn_program(const std::filesystem::p
     si.hStdOutput = capture_output ? out_write.h : ::GetStdHandle(STD_OUTPUT_HANDLE);
     si.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
 
-    std::wstring cmd = command_line(name, args);
     const std::wstring cwd = dir.wstring();
     PROCESS_INFORMATION pi{};
     if (::CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, 0, nullptr, cwd.c_str(), &si,
@@ -247,7 +267,7 @@ std::optional<error::Error> exit_error(std::string_view name, std::string_view j
 std::expected<void, error::Error> run_command(const std::filesystem::path& dir,
                                                std::string_view name,
                                                std::span<const std::string> args) {
-    auto outcome = spawn_program(dir, name, args, /*capture_output=*/false);
+    auto outcome = spawn_program(dir, command_line(name, args), /*capture_output=*/false);
     if (!outcome.has_value()) {
         return std::unexpected(std::move(outcome).error());
     }
@@ -261,7 +281,7 @@ std::expected<void, error::Error> run_command(const std::filesystem::path& dir,
 std::expected<std::string, error::Error> capture_command(const std::filesystem::path& dir,
                                                           std::string_view name,
                                                           std::span<const std::string> args) {
-    auto outcome = spawn_program(dir, name, args, /*capture_output=*/true);
+    auto outcome = spawn_program(dir, command_line(name, args), /*capture_output=*/true);
     if (!outcome.has_value()) {
         return std::unexpected(std::move(outcome).error());
     }
@@ -269,6 +289,26 @@ std::expected<std::string, error::Error> capture_command(const std::filesystem::
         return std::unexpected(*std::move(err));
     }
     return std::move(outcome->output);
+}
+
+// /d skips AutoRun registry commands; /s makes cmd strip exactly the outer
+// pair of quotes and keep the rest of the line untouched.
+std::expected<int, error::Error> run_shell_command(const std::filesystem::path& dir,
+                                                   std::string_view command,
+                                                   std::span<const std::string> args) {
+    const std::filesystem::path comspec = core::detail::env_path("ComSpec");
+    const std::wstring shell = comspec.empty() ? L"cmd.exe" : comspec.wstring();
+    const auto outcome = spawn_program(
+        dir, quote_arg(shell) + L" /d /s /c \"" + shell_line(widen(command), args) + L'"',
+        /*capture_output=*/false);
+    if (!outcome.has_value()) {
+        return std::unexpected(outcome.error());
+    }
+    if (outcome->start_failed) {
+        return std::unexpected(error::Error(std::format(
+            "starting cmd.exe in {}: {}", dir.string(), win_error_message(outcome->start_error))));
+    }
+    return static_cast<int>(outcome->exit_code);
 }
 
 }

@@ -320,6 +320,12 @@ TEST_CASE("run_command runs the program with dir as its working directory",
     REQUIRE(std::filesystem::exists(dir.path() / "marker"));
 }
 
+TEST_CASE("run_shell_command reports a signalled command as 128 + signal",
+          "[platform][process][shell]") {
+    const TempDir dir;
+    REQUIRE(core::run_shell_command(dir.path(), "kill -TERM $$", {}) == 128 + 15);
+}
+
 TEST_CASE("run_command passes args through to the child", "[platform][process]") {
     const TempDir dir;
     const std::vector<std::string> args{"-c", "exit $1", "_", "7"};
