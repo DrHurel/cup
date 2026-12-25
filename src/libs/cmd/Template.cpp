@@ -2,8 +2,10 @@ module;
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 module cmd;
 
@@ -12,6 +14,23 @@ import tmpl;
 import ui;
 
 namespace cmd {
+namespace {
+
+// kind_line describes one kind for `cup template list`: its name, where it
+// comes from, and the name pattern it declares, if any.
+std::string kind_line(const project::Project& proj, std::string_view kind,
+                      const std::optional<std::string>& pattern) {
+    const bool project_origin =
+        std::filesystem::is_directory(proj.path(tmpl::kProjectTemplateDir, kind));
+    std::string line =
+        std::format("  {:<18} {}", kind, project_origin ? "project" : "built-in");
+    if (pattern.has_value()) {
+        line += std::format("  name pattern: {}", *pattern);
+    }
+    return line;
+}
+
+}
 
 std::expected<void, error::Error> template_list() {
     auto proj = project::find();
@@ -20,10 +39,25 @@ std::expected<void, error::Error> template_list() {
     }
 
     ui::accent("library component kinds (used by `cup add lib`):");
-    for (const auto& kind : tmpl::kinds(proj->root, template_family(*proj))) {
-        const bool project_origin =
-            std::filesystem::is_directory(proj->path(tmpl::kProjectTemplateDir, kind));
-        ui::emit_line(std::format("  {:<18} {}", kind, project_origin ? "project" : "built-in"));
+    const auto family = template_family(*proj);
+    for (const auto& kind : tmpl::kinds(proj->root, family)) {
+        const auto pattern = tmpl::name_pattern(proj->root, family, kind);
+        if (!pattern.has_value()) {
+            return std::unexpected(pattern.error());
+        }
+        ui::emit_line(kind_line(*proj, kind, *pattern));
+    }
+
+    // app and test are no lib kinds, so they are listed only for their pattern.
+    for (const std::string_view kind : {"app", "test"}) {
+        const auto pattern = tmpl::name_pattern(proj->root, family, kind);
+        if (!pattern.has_value()) {
+            return std::unexpected(pattern.error());
+        }
+        if (pattern->has_value()) {
+            ui::accent(std::format("used by `cup add {}`:", kind));
+            ui::emit_line(kind_line(*proj, kind, *pattern));
+        }
     }
     return {};
 }

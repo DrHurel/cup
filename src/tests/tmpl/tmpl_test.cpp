@@ -170,3 +170,69 @@ TEST_CASE("copy_builtin reports a file it cannot write", "[tmpl][copy]") {
     REQUIRE(copied.error().message() ==
             std::format("writing {}", (dst / "source.h.tmpl").string()));
 }
+
+TEST_CASE("name_pattern is absent unless the kind declares one", "[tmpl][name-pattern]") {
+    const TempDir root;
+    const std::filesystem::path templates(tmpl::kProjectTemplateDir);
+    root.write(templates / "blank" / tmpl::kNamePatternFile, " \n");
+    root.write(templates / "interface" / tmpl::kNamePatternFile, "  I[A-Z]\\w*\r\n");
+
+    for (const auto* family : {"headers", "modules"}) {
+        for (const auto& kind : tmpl::builtin_kinds(family)) {
+            INFO("built-in kind: " << family << "/" << kind);
+            const auto pattern = tmpl::name_pattern(kBuiltinsOnly, family, kind);
+            REQUIRE(pattern.has_value());
+            REQUIRE_FALSE(pattern->has_value());
+        }
+    }
+    REQUIRE_FALSE(tmpl::name_pattern(root, "modules", "blank").value().has_value());
+    REQUIRE(tmpl::name_pattern(root, "modules", "interface").value() == "I[A-Z]\\w*");
+}
+
+TEST_CASE("name_rule matches the whole name and explains a refusal", "[tmpl][name-pattern]") {
+    const TempDir root;
+    root.write(std::filesystem::path(tmpl::kProjectTemplateDir) / "interface" /
+                   tmpl::kNamePatternFile,
+               "I[A-Z]+");
+
+    const auto rule = tmpl::name_rule(root, "modules", "interface");
+    REQUIRE(rule.has_value());
+    REQUIRE((*rule)("ISHAPE").has_value());
+    REQUIRE_FALSE((*rule)("IShape").has_value());
+
+    const auto refused = (*rule)("Shape");
+    REQUIRE_FALSE(refused.has_value());
+    REQUIRE(refused.error().message() ==
+            "\"Shape\" does not match the name pattern of template \"interface\": I[A-Z]+");
+
+    const auto none = tmpl::name_rule(root, "modules", "class");
+    REQUIRE(none.has_value());
+    REQUIRE_FALSE(static_cast<bool>(*none));
+}
+
+TEST_CASE("name_rule names the template and its invalid pattern", "[tmpl][name-pattern]") {
+    const TempDir root;
+    root.write(std::filesystem::path(tmpl::kProjectTemplateDir) / "widget" /
+                   tmpl::kNamePatternFile,
+               "([A-Z");
+
+    const auto rule = tmpl::name_rule(root, "modules", "widget");
+    REQUIRE_FALSE(rule.has_value());
+    REQUIRE(rule.error().message().contains("\"widget\""));
+    REQUIRE(rule.error().message().contains("([A-Z"));
+}
+
+TEST_CASE("a name pattern that cannot be read is an error, not a missing rule",
+          "[tmpl][name-pattern]") {
+    if (!cup::test::permission_bits_enforced()) {
+        SKIP("root (and Windows) ignores the permission bits, so the pattern stays readable");
+    }
+    const TempDir root;
+    const std::filesystem::path file =
+        std::filesystem::path(tmpl::kProjectTemplateDir) / "class" / tmpl::kNamePatternFile;
+    root.write(file, "C.*");
+    std::filesystem::permissions(root.path() / file, std::filesystem::perms::none);
+
+    REQUIRE_FALSE(tmpl::name_pattern(root, "modules", "class").has_value());
+    REQUIRE_FALSE(tmpl::name_rule(root, "modules", "class").has_value());
+}

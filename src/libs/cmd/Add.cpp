@@ -14,6 +14,7 @@ module;
 #include <vector>
 module cmd;
 
+import core;
 import scaffold;
 import tmpl;
 import ui;
@@ -42,6 +43,38 @@ std::string lower(std::string_view s) {
 // check out on Windows.
 std::string component_stem(std::string_view lib, std::string_view stem) {
     return lower(lib) == lower(stem) ? std::format("{}-{}", lib, stem) : std::string(stem);
+}
+
+// ask_component_name prompts for the name of a component of the given template
+// kind: a C++ identifier that also matches the pattern the kind declares, if
+// any. An invalid pattern fails before the prompt. On a terminal a refused name
+// is asked again; otherwise it is an error, because asking again would take the
+// next prompt's piped answer for a name.
+std::expected<std::string, error::Error> ask_component_name(const project::Project& proj,
+                                                            std::string_view kind,
+                                                            std::string_view question,
+                                                            std::string_view def) {
+    const auto rule = tmpl::name_rule(proj.root, template_family(proj), kind);
+    if (!rule.has_value()) {
+        return std::unexpected(rule.error());
+    }
+    if (!*rule) {
+        return ui::text(question, def, scaffold::validate_ident);
+    }
+    if (core::is_tty(core::kStdinFd)) {
+        return ui::text(question, def, [&rule](std::string_view answer) {
+            return scaffold::validate_ident(answer).and_then(
+                [&rule, answer] { return (*rule)(answer); });
+        });
+    }
+    auto name = ui::text(question, def, scaffold::validate_ident);
+    if (!name.has_value()) {
+        return name;
+    }
+    if (auto matched = (*rule)(*name); !matched.has_value()) {
+        return std::unexpected(std::move(matched).error());
+    }
+    return name;
 }
 
 // headers-family private helpers for C++11, C++14 and C++17, mirroring the
@@ -263,7 +296,7 @@ std::expected<void, error::Error> run_add(std::span<const std::string> args) {
 }
 
 std::expected<void, error::Error> add_app(const project::Project& proj) {
-    auto name = ui::text("app name?", "", scaffold::validate_ident);
+    auto name = ask_component_name(proj, "app", "app name?", "");
     if (!name.has_value()) {
         return std::unexpected(std::move(name).error());
     }
@@ -330,7 +363,7 @@ std::expected<void, error::Error> create_lib_at(const project::Project& proj, st
     }
 
     const std::string mod = scaffold::path_to_module(proj.src().string(), target_dir.string());
-    auto symbol = ui::text("primary symbol name?", scaffold::capitalize(name), scaffold::validate_ident);
+    auto symbol = ask_component_name(proj, *kind, "primary symbol name?", scaffold::capitalize(name));
     if (!symbol.has_value()) {
         return std::unexpected(std::move(symbol).error());
     }
@@ -393,7 +426,8 @@ std::expected<void, error::Error> add_file_to_lib(const project::Project& proj,
 
     const std::string mod =
         scaffold::path_to_module(proj.src().string(), lib_dir.string()) + ":" + *filename;
-    auto symbol = ui::text("primary symbol name?", scaffold::capitalize(*filename), scaffold::validate_ident);
+    auto symbol =
+        ask_component_name(proj, *kind, "primary symbol name?", scaffold::capitalize(*filename));
     if (!symbol.has_value()) {
         return std::unexpected(std::move(symbol).error());
     }
@@ -479,7 +513,7 @@ std::string test_module_import(const project::Project& proj, std::string_view mo
 }
 
 std::expected<void, error::Error> add_test(const project::Project& proj) {
-    auto name = ui::text("test name?", "", scaffold::validate_ident);
+    auto name = ask_component_name(proj, "test", "test name?", "");
     if (!name.has_value()) {
         return std::unexpected(std::move(name).error());
     }
@@ -563,7 +597,7 @@ std::expected<void, error::Error> create_header_lib_at(const project::Project& p
     if (!kind.has_value()) {
         return std::unexpected(std::move(kind).error());
     }
-    auto symbol = ui::text("primary symbol name?", scaffold::capitalize(name), scaffold::validate_ident);
+    auto symbol = ask_component_name(proj, *kind, "primary symbol name?", scaffold::capitalize(name));
     if (!symbol.has_value()) {
         return std::unexpected(std::move(symbol).error());
     }
@@ -622,7 +656,8 @@ std::expected<void, error::Error> add_file_to_header_lib(const project::Project&
     if (!kind.has_value()) {
         return std::unexpected(std::move(kind).error());
     }
-    auto symbol = ui::text("primary symbol name?", scaffold::capitalize(*filename), scaffold::validate_ident);
+    auto symbol =
+        ask_component_name(proj, *kind, "primary symbol name?", scaffold::capitalize(*filename));
     if (!symbol.has_value()) {
         return std::unexpected(std::move(symbol).error());
     }

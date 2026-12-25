@@ -393,7 +393,7 @@ single service (`run_command_func()` etc.).
 | `posix` | — | POSIX backend (fork+exec, termios, libcurl). Built only on non-Windows hosts. |
 | `windows` | — | Windows backend (CreateProcessW, the console API, WinHTTP). Built only on Windows. |
 | `project` | `:config`, `:io` | Reads/writes a project's `cup.toml` and derives on-disk paths from it. |
-| `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
+| `tmpl` | `:corpus`, `:resolve`, `:name_rule` | Built-in template corpus, template-path resolution and per-template naming rules for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
 | `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
@@ -458,6 +458,31 @@ copies a built-in there to start from. A modules library kind needs a
 `source.cppm.tmpl` and a `CMakeLists.txt.tmpl`; a headers kind uses
 `source.h.tmpl` + `source.cpp.tmpl`. Placeholders use `{{name}}` syntax (`name`,
 `filename`, `module`, `symbol`, `namespace`, `module_import`).
+
+A template can also declare the naming rule its components follow: put a regular
+expression in a file named `name.pattern` in the kind's directory.
+
+```sh
+echo 'I[A-Z][A-Za-z0-9]*' > .cup/templates/interface/name.pattern
+```
+
+`cup add` then refuses any other name for that kind and creates nothing. On a
+terminal it explains why and asks again; with piped answers it exits non-zero.
+
+- The name checked is the component's own: the primary symbol for a library
+  kind, the app name for `app`, the test name for `test`. Lib, file and
+  namespace names are not checked.
+- The **whole** name must match (`I` alone does not accept `IShape`). The syntax
+  is ECMAScript's, the default of C++'s `std::regex`; whitespace around the
+  pattern is ignored.
+- Without the file, or with a blank one, any C++ identifier is accepted. No
+  built-in template declares a pattern.
+- A pattern that is not a valid regular expression makes `cup add` fail for that
+  kind before it creates anything.
+
+The directory needs nothing else to add a rule to a built-in kind: the files it
+lacks still come from the built-in. `cup template list` shows each kind's
+pattern.
 
 ## Toolchain requirements
 

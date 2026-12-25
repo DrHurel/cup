@@ -7,6 +7,7 @@
 #include <expected>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <sstream>
@@ -1092,4 +1093,111 @@ TEST_CASE("choose_test_module prompts and returns the chosen lib, or \"\" for [n
         REQUIRE(module.has_value());
         REQUIRE(module->empty());
     }
+}
+
+// --- name patterns declared by templates ------------------------------------
+
+namespace {
+
+// Everything under root, so a test can prove a refused add created nothing.
+std::vector<std::string> tree(const std::filesystem::path& root) {
+    std::vector<std::string> paths;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+        paths.push_back(entry.path().string());
+    }
+    std::ranges::sort(paths);
+    return paths;
+}
+
+void declare_pattern(const Project& proj, std::string_view kind, std::string_view pattern) {
+    const auto dir = proj.path(tmpl::kProjectTemplateDir, kind);
+    std::filesystem::create_directories(dir);
+    std::ofstream out(dir / tmpl::kNamePatternFile, std::ios::binary);
+    out << pattern << '\n';
+    REQUIRE(out.good());
+}
+
+}
+
+TEST_CASE("cup add refuses a piped name its template's pattern rejects, and creates nothing",
+          "[cmd][add][name-pattern]") {
+    const auto refuses = [](const Project& proj, const std::string& category,
+                            const std::string& answers, std::string_view name) {
+        INFO("category: " << category);
+        const auto before = tree(proj.root);
+        const ScopedCwd cwd(proj.root);
+        const ScopedStdin not_a_terminal("");
+        std::istringstream in(answers);
+        const ui::ScopedInput scoped(in);
+
+        const auto result = cmd::run_add(std::vector<std::string>{category});
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().message().contains(name));
+        REQUIRE(result.error().message().contains("X[a-z]+"));
+        REQUIRE(tree(proj.root) == before);
+    };
+
+    // C++23 (modules) and C++17 (headers), by position in the cmake standards.
+    for (const auto& [std, choice] : {std::pair{23, "1"}, std::pair{17, "3"}}) {
+        const TempDir dir;
+        const Project proj = scaffold_project(dir, "1", std, choice);
+        REQUIRE(proj.config.standard() == std);
+        const std::string_view family = cmd::template_family(proj);
+        const auto kind = std::to_string(index_of_kind(proj.root, family, "class"));
+        {
+            // A lib to extend, added before any pattern is declared.
+            const ScopedStdin not_a_terminal("");
+            std::istringstream in("base\n" + kind + "\n\n");
+            const ui::ScopedInput scoped(in);
+            REQUIRE(cmd::add_lib(proj).has_value());
+        }
+        for (const auto* k : {"app", "test", "class"}) {
+            declare_pattern(proj, k, "X[a-z]+");
+        }
+        // The blank answers after a refused name must not be taken for a new one.
+        refuses(proj, "app", "hello\n\n\n", "\"hello\"");
+        refuses(proj, "test", "hello\n1\n", "\"hello\"");
+        // The lib picker offers [base, [new…]].
+        refuses(proj, "lib", "2\nutils\n" + kind + "\n\n\n", "\"Utils\"");
+        // base, then "file".
+        refuses(proj, "lib", "1\n1\nextra\n" + kind + "\nWidget\n", "\"Widget\"");
+    }
+}
+
+TEST_CASE("cup add asks again on a terminal when the pattern rejects the name",
+          "[cmd][add][name-pattern]") {
+    const TempDir dir;
+    const Project proj = scaffold_project(dir, "1", 23, "1");
+    declare_pattern(proj, "app", "X[a-z]+");
+
+    // A terminal without raw mode: ui::text then prompts line by line.
+    const ScopedOverride tty(core::services().is_tty, std::function<bool(int)>([](int) { return true; }));
+    const ScopedOverride raw(
+        core::services().enter_raw_mode,
+        std::function<std::expected<core::RawMode, error::Error>(int)>(
+            [](int) { return std::unexpected(error::Error("stubbed: no raw mode")); }));
+    std::istringstream in("not-an-identifier\nhello\nXhello\n\n");
+    const ui::ScopedInput scoped(in);
+
+    REQUIRE(cmd::add_app(proj).has_value());
+    REQUIRE(std::filesystem::exists(proj.src() / "apps" / "Xhello" / "Xhello.cpp"));
+    REQUIRE_FALSE(std::filesystem::exists(proj.src() / "apps" / "hello"));
+}
+
+TEST_CASE("cup add fails on an invalid pattern before asking for the name",
+          "[cmd][add][name-pattern]") {
+    const TempDir dir;
+    const Project proj = scaffold_project(dir, "1", 23, "1");
+    declare_pattern(proj, "app", "([a-z");
+    const auto before = tree(proj.root);
+
+    const ScopedStdin not_a_terminal("");
+    std::istringstream in("hello\n\n");
+    const ui::ScopedInput scoped(in);
+
+    const auto result = cmd::add_app(proj);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error().message().contains("\"app\""));
+    REQUIRE(result.error().message().contains("([a-z"));
+    REQUIRE(tree(proj.root) == before);
 }
