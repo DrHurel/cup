@@ -57,6 +57,9 @@ void usage() {
     std::println(
         "MODE is one of Debug (default), Release, Coverage, Asan (AddressSanitizer + "
         "UBSan), or Tsan (ThreadSanitizer); each gets its own build/<MODE> tree.");
+    std::println(
+        "Commands taking a MODE also accept --apps, --libs and --dependencies, each =static "
+        "or =dynamic, to override cup.toml's [link] table for one build.");
 }
 
 // print_version reports cup's own cup_version (from this project's cup.toml,

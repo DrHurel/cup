@@ -357,7 +357,7 @@ std::expected<void, error::Error> add_header_source(const std::filesystem::path&
     return add_file_set_entry(root, path, filename, pattern, "FILE_SET HEADERS");
 }
 
-std::expected<void, error::Error> ensure_header_lib_static(const std::filesystem::path& root, const std::filesystem::path& path,
+std::expected<void, error::Error> ensure_header_lib_compiled(const std::filesystem::path& root, const std::filesystem::path& path,
                                                             std::string_view name) {
     auto content = slurp(path);
     if (!content.has_value()) {
@@ -366,15 +366,15 @@ std::expected<void, error::Error> ensure_header_lib_static(const std::filesystem
     const std::string interface_decl = std::format("add_library({} INTERFACE)", name);
     const auto pos = content->find(interface_decl);
     if (pos == std::string::npos) {
-        return {}; // already STATIC (or not a header lib we manage)
+        return {}; // already compiled (or not a header lib we manage)
     }
-    content->replace(pos, interface_decl.size(), std::format("add_library({} STATIC)", name));
+    content->replace(pos, interface_decl.size(), std::format("add_library({})", name));
     static const std::regex interface_keyword(R"(\bINTERFACE\b)");
     const std::string updated = std::regex_replace(*content, interface_keyword, "PUBLIC");
     if (auto written = write_bytes(path, updated); !written.has_value()) {
         return written;
     }
-    ui::updated(std::format("{}  (INTERFACE -> STATIC)", rel(root, path)));
+    ui::updated(std::format("{}  (INTERFACE -> compiled)", rel(root, path)));
     return {};
 }
 

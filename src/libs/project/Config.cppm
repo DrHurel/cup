@@ -109,6 +109,43 @@ struct CompilerConfig {
     return CompilerConfig{.gcc = floor(gcc), .clang = floor(clang), .verify_image = {}};
 }
 
+// Linkage is how a kind of target is linked. An app is "static" when its
+// executable depends on no shared library at all, libc included.
+enum class Linkage { kStatic, kDynamic };
+
+[[nodiscard]] constexpr std::string_view to_string(Linkage linkage) {
+    return linkage == Linkage::kStatic ? "static" : "dynamic";
+}
+
+[[nodiscard]] constexpr std::optional<Linkage> parse_linkage(std::string_view text) {
+    if (text == to_string(Linkage::kStatic)) {
+        return Linkage::kStatic;
+    }
+    if (text == to_string(Linkage::kDynamic)) {
+        return Linkage::kDynamic;
+    }
+    return std::nullopt;
+}
+
+// LinkConfig is cup.toml's [link] table. An unset kind keeps whatever the
+// project's own build files do: static libs and dynamic apps in a project cup
+// scaffolded. Unset dependencies follow static apps, which can use no other kind.
+struct LinkConfig {
+    std::optional<Linkage> apps;
+    std::optional<Linkage> libs;
+    std::optional<Linkage> dependencies;
+
+    // Hand-written on purpose: see the note above DockerImage.
+    friend bool operator==(const LinkConfig& lhs, const LinkConfig& rhs) {
+        return lhs.apps == rhs.apps && lhs.libs == rhs.libs &&
+               lhs.dependencies == rhs.dependencies;
+    }
+
+    [[nodiscard]] bool empty() const {
+        return !apps.has_value() && !libs.has_value() && !dependencies.has_value();
+    }
+};
+
 struct Config {
     std::string name;
     std::string cup_version;
@@ -116,6 +153,7 @@ struct Config {
     std::optional<bool> std_module;
     std::string build_tool;
     CompilerConfig compiler;
+    LinkConfig link;
     DockerConfig docker;
 
     // Hand-written on purpose: see the note above DockerImage.
@@ -123,7 +161,7 @@ struct Config {
         return lhs.name == rhs.name && lhs.cup_version == rhs.cup_version &&
                lhs.cpp_standard == rhs.cpp_standard && lhs.std_module == rhs.std_module &&
                lhs.build_tool == rhs.build_tool && lhs.compiler == rhs.compiler &&
-               lhs.docker == rhs.docker;
+               lhs.link == rhs.link && lhs.docker == rhs.docker;
     }
 
     [[nodiscard]] int standard() const { return cpp_standard == 0 ? 23 : cpp_standard; }

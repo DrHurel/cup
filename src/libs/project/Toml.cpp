@@ -117,6 +117,36 @@ template <typename T, typename Field>
         });
 }
 
+[[nodiscard]] std::expected<void, error::Error> read_linkage(const toml::table& tbl,
+                                                             std::string_view key,
+                                                             std::optional<Linkage>& out) {
+    std::optional<std::string> text;
+    return bind<std::string>(tbl, key, text)
+        .and_then([key, &text, &out]() -> std::expected<void, error::Error> {
+            if (!text.has_value()) {
+                return {};
+            }
+            out = parse_linkage(*text);
+            if (!out.has_value()) {
+                return std::unexpected(error::Error(
+                    std::format("link.{} \"{}\": want \"static\" or \"dynamic\"", key, *text)));
+            }
+            return {};
+        });
+}
+
+[[nodiscard]] std::expected<void, error::Error> read_link(const toml::table& tbl, LinkConfig& out) {
+    const auto* link = tbl["link"].as_table();
+    if (link == nullptr) {
+        return {};
+    }
+    return read_linkage(*link, "apps", out.apps)
+        .and_then([link, &out] { return read_linkage(*link, "libs", out.libs); })
+        .and_then([link, &out] {
+            return read_linkage(*link, "dependencies", out.dependencies);
+        });
+}
+
 [[nodiscard]] std::expected<DockerImage, error::Error> read_image(const toml::node& node) {
     const auto* entry = node.as_table();
     if (entry == nullptr) {
@@ -209,6 +239,19 @@ std::string to_toml(const Config& cfg) {
         }
     }
 
+    if (!cfg.link.empty()) {
+        out += "\n[link]\n";
+        if (cfg.link.apps.has_value()) {
+            key_string(out, "  ", "apps", to_string(*cfg.link.apps));
+        }
+        if (cfg.link.libs.has_value()) {
+            key_string(out, "  ", "libs", to_string(*cfg.link.libs));
+        }
+        if (cfg.link.dependencies.has_value()) {
+            key_string(out, "  ", "dependencies", to_string(*cfg.link.dependencies));
+        }
+    }
+
     if (!cfg.docker.empty()) {
         out += "\n[docker]\n";
         if (!cfg.docker.registry.empty()) {
@@ -243,6 +286,7 @@ std::expected<Config, error::Error> parse_config(std::string_view text) {
             .and_then(
                 [&tbl, &cfg] { return bind<std::string>(tbl, "build_tool", cfg.build_tool); })
             .and_then([&tbl, &cfg] { return read_compiler(tbl, cfg.compiler); })
+            .and_then([&tbl, &cfg] { return read_link(tbl, cfg.link); })
             .and_then([&tbl, &cfg] { return read_docker(tbl, cfg.docker); })
             .transform([&cfg] { return std::move(cfg); });
     });

@@ -26,6 +26,13 @@ namespace {
 constexpr std::array<std::string_view, 6> kModeCommands{"configure", "build", "rebuild",
                                                         "run",       "test",  "retest"};
 
+// mode_words are what follows such a subcommand: a MODE or a link option.
+std::vector<std::string_view> mode_words() {
+    std::vector<std::string_view> words(kBuildModes.begin(), kBuildModes.end());
+    words.insert(words.end(), kLinkOptions.begin(), kLinkOptions.end());
+    return words;
+}
+
 // kInitFlags are `cup init`'s flags (see Init.cpp's parse_init_args).
 constexpr std::array<std::string_view, 2> kInitFlags{"--std", "--build-tool"};
 
@@ -220,7 +227,7 @@ std::string bash_completion() {
     out += "    case \"$cmd\" in\n";
     out += "        add) COMPREPLY=( $(compgen -W \"" + join(kCategories, " ") + "\" -- \"$cur\") );;\n";
     out += "        " + join(kModeCommands, "|") + ") COMPREPLY=( $(compgen -W \"" +
-           join(kBuildModes, " ") + "\" -- \"$cur\") );;\n";
+           join(mode_words(), " ") + "\" -- \"$cur\") );;\n";
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
@@ -245,7 +252,7 @@ std::string zsh_completion() {
     out += "    fi\n";
     out += "    case ${words[2]} in\n";
     out += "        add) compadd -- " + join(kCategories, " ") + ";;\n";
-    out += "        " + join(kModeCommands, "|") + ") compadd -- " + join(kBuildModes, " ") + ";;\n";
+    out += "        " + join(kModeCommands, "|") + ") compadd -- " + join(mode_words(), " ") + ";;\n";
     out += "        init) compadd -- " + join(kInitFlags, " ") + ";;\n";
     out += "        compiler) compadd -- show set verify;;\n";
     out += "        docker) compadd -- new build push;;\n";
@@ -268,7 +275,7 @@ std::string fish_completion() {
     }
     out += "complete -c cup -n '__fish_seen_subcommand_from add' -a '" + join(kCategories, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from " + join(kModeCommands, " ") + "' -a '" +
-           join(kBuildModes, " ") + "'\n";
+           join(mode_words(), " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
@@ -295,7 +302,7 @@ std::string powershell_completion() {
     out += "            'docker' { @('new', 'build', 'push') }\n";
     out += "            'template' { @('list', 'new') }\n";
     out += "            'completion' { @('bash', 'zsh', 'fish', 'powershell', 'install') }\n";
-    out += "            { $_ -in " + ps_list(kModeCommands) + " } { " + ps_list(kBuildModes) + " }\n";
+    out += "            { $_ -in " + ps_list(kModeCommands) + " } { " + ps_list(mode_words()) + " }\n";
     out += "            default { @() }\n";
     out += "        }\n";
     out += "    }\n";

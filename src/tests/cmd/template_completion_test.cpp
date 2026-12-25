@@ -245,6 +245,7 @@ TEST_CASE("bash/zsh/fish completions carry the dynamic command, category, and mo
     REQUIRE(bash.find("configure|build|rebuild|run|test|retest") != std::string::npos);
     REQUIRE(zsh.find("configure|build|rebuild|run|test|retest") != std::string::npos);
     REQUIRE(bash.find("Debug Release Coverage Asan Tsan") != std::string::npos);
+    REQUIRE(bash.find("Tsan --apps=static --apps=dynamic --libs=static") != std::string::npos);
     REQUIRE(bash.find("app lib test third-party") != std::string::npos);
     REQUIRE(fish.find("complete -c cup -f") != std::string::npos);
     REQUIRE(fish.find("__fish_seen_subcommand_from add") != std::string::npos);
@@ -265,7 +266,10 @@ TEST_CASE("the PowerShell completion carries the same lists as bash/zsh/fish",
     REQUIRE(ps.find("'add' { @('app', 'lib', 'test', 'third-party') }") != std::string::npos);
     REQUIRE(ps.find("'init' { @('--std', '--build-tool') }") != std::string::npos);
     REQUIRE(ps.find("@('configure', 'build', 'rebuild', 'run', 'test', 'retest') } "
-                    "{ @('Debug', 'Release', 'Coverage', 'Asan', 'Tsan') }") != std::string::npos);
+                    "{ @('Debug', 'Release', 'Coverage', 'Asan', 'Tsan', "
+                    "'--apps=static', '--apps=dynamic', "
+                    "'--libs=static', '--libs=dynamic', '--dependencies=static', "
+                    "'--dependencies=dynamic') }") != std::string::npos);
 }
 
 TEST_CASE("run_completion install (powershell) explains the $PROFILE line instead",
