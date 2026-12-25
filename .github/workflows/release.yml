@@ -12,6 +12,10 @@ name: Release
 # - the `vX.Y.Z` tag, pushed by `just release-freeze X.Y.Z` once QA has
 #   validated the last candidate, publishes the final release.
 #
+# Nothing is published unless the static binary passes the full test suite and
+# both artifacts install and run on clean distros: cpp.yml does not run on
+# release branches or tags, so this workflow checks the exact commit it ships.
+#
 # Either way the version must be cup.toml's `cup_version` — it is what
 # `cup --version` and the .deb report — or nothing is built.
 #
@@ -98,8 +102,29 @@ jobs:
       contents: read
       packages: read
 
+  # Same test job, same image, as cpp.yml's tests-release.
+  tests:
+    needs: [images, build]
+    uses: ./.github/workflows/job-tests.yml
+    with:
+      image: ${{ needs.images.outputs.alpine }}
+      mode: Release
+      artifact-name: ${{ needs.build.outputs.artifact-name }}
+    permissions:
+      contents: read
+      packages: read
+
+  test-packages:
+    needs: [build, build-deb]
+    uses: ./.github/workflows/job-test-packages.yml
+    with:
+      artifact-name: ${{ needs.build.outputs.artifact-name }}
+      deb-artifact-name: ${{ needs.build-deb.outputs.artifact-name }}
+    permissions:
+      contents: read
+
   publish:
-    needs: [version, build, build-deb]
+    needs: [version, build, build-deb, tests, test-packages]
     runs-on: ubuntu-latest
 
     permissions:
@@ -126,6 +151,11 @@ jobs:
       - name: Rename for release
         run: mv dist/bin/cup dist/cup-linux-x86_64-musl
 
+      # One file for every asset, named as published: `sha256sum -c
+      # --ignore-missing SHA256SUMS` checks whichever were downloaded.
+      - name: Checksums
+        run: cd dist && sha256sum cup-linux-x86_64-musl *.deb | tee SHA256SUMS
+
       - name: Create GitHub Release
         # SHA-pinned, not @v2: this step runs with contents:write and
         # publishes the release, so it gets the same treatment as the
@@ -142,4 +172,6 @@ jobs:
           files: |
             dist/cup-linux-x86_64-musl
             dist/*.deb
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
           generate_release_notes: true

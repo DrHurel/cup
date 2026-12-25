@@ -1,0 +1,65 @@
+name: Test packages
+
+# Reusable: installs the two release artifacts -- build-static.yml's
+# musl-static binary and job-build-deb.yml's .deb -- in clean distro
+# containers and runs them (devtools/test-package.sh). The build jobs only try
+# them in the image that built them, where every runtime dependency is already
+# present; this is what proves the README's Install section. Called from
+# cpp.yml (non-draft PRs, main) and from release.yml, before publishing.
+#
+# Runs on the bare runner, not in a CI image: it starts the containers itself.
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the build-static.yml build-tree artifact
+        required: true
+        type: string
+      deb-artifact-name:
+        description: Name of the job-build-deb.yml .deb artifact
+        required: true
+        type: string
+
+jobs:
+  test:
+    name: install packages on clean distros
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # This job never pushes back to the repo; no reason to leave the
+          # checkout token persisted in .git/config.
+          persist-credentials: false
+
+      - name: Download the static binary
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: static
+
+      - name: Download the .deb package
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.deb-artifact-name }}
+          path: deb
+
+      - name: Expected version
+        run: |
+          version=$(sed -n 's/^cup_version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' cup.toml)
+          echo "EXPECTED_VERSION=cup $version (${GITHUB_SHA::7})" >> "$GITHUB_ENV"
+
+      # The distros the README names for the .deb. Older ones (Ubuntu 22.04,
+      # Debian 12) have a glibc below the package's libc6 floor.
+      - name: .deb
+        run: ./devtools/test-package.sh deb/*.deb ubuntu:24.04 ubuntu:26.04 debian:13
+
+      # "Any Linux": glibc older than the .deb's floor, another distro family,
+      # and musl.
+      - name: musl-static binary
+        if: ${{ !cancelled() }}
+        run: ./devtools/test-package.sh static/bin/cup ubuntu:22.04 debian:12 fedora:42 alpine:3.23

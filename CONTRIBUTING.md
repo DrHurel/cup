@@ -195,8 +195,9 @@ Versions are semver `X.Y.Z`; the version is cup.toml's `cup_version`.
    from the last frozen `vX.Y.*` tag — its first PR bumps `cup_version` to
    `X.Y.Z`. A version already used (tag, branch or GitHub Release) is refused.
 2. **Every push on the branch** publishes a release candidate: tag and
-   prerelease `vX.Y.Z-rc.N` with the musl-static binary and the .deb, built by
-   `.github/workflows/release.yml`. QA tests it.
+   prerelease `vX.Y.Z-rc.N` with the musl-static binary, the .deb and their
+   `SHA256SUMS`, built by `.github/workflows/release.yml` — only once the test
+   suite and the package install tests pass on that commit. QA tests it.
 3. **`just release-freeze X.Y.Z`** (or `/release-freeze`), once QA has
    validated it, tags `vX.Y.Z`, and `release.yml` publishes the final release.
    It is refused while an issue on the QA board is not *Ready to deploy* or

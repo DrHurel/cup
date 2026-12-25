@@ -65,19 +65,26 @@ no rebase/merge conflicts in a shared build file. Objects land under
 
 ## Install
 
-Most people never need a compiler at all — three ways to get a build, all
-produced by the same CI (see `.github/workflows/cpp.yml`) and attached to
-every [tagged release](https://github.com/DrHurel/cup/releases/latest):
+Most people never need a compiler at all. Every
+[tagged release](https://github.com/DrHurel/cup/releases/latest) carries two
+packages for x86-64 Linux, each installed and run on clean distro containers
+before it is published (`.github/workflows/job-test-packages.yml`), and a
+`SHA256SUMS` file. Download the one you want, then check it from the same
+directory:
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+```
 
 **musl-static binary** (any Linux, x86-64):
 
 ```sh
-cp cup-linux-x86_64-musl ~/.local/bin/cup
-chmod +x ~/.local/bin/cup      # any dir on PATH works
+install -D -m 755 cup-linux-x86_64-musl ~/.local/bin/cup   # any dir on PATH works
 cup completion install         # detects your shell and wires it in (optional)
 ```
 
-**`.deb` package** (Debian/Ubuntu — apt manages install/upgrade/removal):
+**`.deb` package** (Ubuntu 24.04+, Debian 13+ — apt manages
+install/upgrade/removal; use the static binary on anything older):
 
 ```sh
 sudo apt install ./cup_*.deb
