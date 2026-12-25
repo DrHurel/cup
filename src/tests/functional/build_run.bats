@@ -416,3 +416,21 @@ EOF
     [ "$status" -eq 0 ]
     [ -f build/Debug/bin/hello ]
 }
+
+@test "template new --from turns a header and its .cpp into a kind that add lib can build" {
+    mkdir legacy
+    printf '#ifndef LEGACY_COUNTER_H\n#define LEGACY_COUNTER_H\nnamespace legacy {\nclass Counter {\npublic:\n    int next();\n    int value = 0;\n};\n}\n#endif\n' > legacy/counter.h
+    printf '#include "counter.h"\nint legacy::Counter::next() { return ++value; }\n' > legacy/counter.cpp
+    run "$CUP_BIN" template new counter --from legacy/counter.h
+    [ "$status" -eq 0 ]
+
+    # Kinds are numbered in order: 1=class, 2=counter.
+    run bash -c "printf 'ticks\n2\nTickCounter\n' | '$CUP_BIN' add lib"
+    [ "$status" -eq 0 ]
+    grep -q "^class TickCounter {" src/libs/ticks/TickCounter.h
+    grep -q '#include "TickCounter.h"' src/libs/ticks/TickCounter.cpp
+
+    run "$CUP_BIN" build
+    [ "$status" -eq 0 ]
+    [ -f build/Debug/src/libs/ticks/libticks.a ]
+}

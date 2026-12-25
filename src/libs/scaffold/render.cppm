@@ -22,7 +22,8 @@ export namespace scaffold {
 // copy under .cup/templates/<kind>/), substitutes every {{key}} from vars, and
 // fails if any placeholder was left unresolved. Substitution runs to a fixed
 // point, so a variable whose value itself contains a placeholder (e.g. a
-// {{hello}} greeting embedding {{name}}) is fully resolved.
+// {{hello}} greeting embedding {{name}}) is fully resolved. {{open_braces}} is
+// expanded last, to a literal "{{".
 [[nodiscard]] std::expected<std::string, error::Error> render(
     const std::filesystem::path& root, std::string_view family, std::string_view kind,
     std::string_view name, const std::map<std::string, std::string, std::less<>>& vars);

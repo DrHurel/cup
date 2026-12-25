@@ -70,3 +70,35 @@ setup() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"mylib_test"* ]]
 }
+
+@test "template new --from turns a module into a kind that add lib can build" {
+    cat > Counter.cppm <<'SRC'
+module;
+#include <array>
+export module legacy.counter;
+
+export namespace legacy {
+class Counter {
+public:
+    int next() { return ++values_[0]; }
+
+private:
+    std::array<std::array<int, 1>, 1>::value_type values_{{0}};
+};
+}  // namespace legacy
+SRC
+    run "$CUP_BIN" template new counter --from Counter.cppm
+    [ "$status" -eq 0 ]
+    run "$CUP_BIN" template list
+    [[ "$output" == *"counter"*"project"* ]]
+
+    # Kinds are numbered in order: 1=class, 2=counter.
+    run bash -c "printf 'ticks\n2\nTickCounter\n' | '$CUP_BIN' add lib"
+    [ "$status" -eq 0 ]
+    grep -q "^class TickCounter {" src/libs/ticks/TickCounter.cppm
+    grep -q "values_{{0}};" src/libs/ticks/TickCounter.cppm
+
+    run "$CUP_BIN" build
+    [ "$status" -eq 0 ]
+    [ -f build/Debug/lib/libticks.a ]
+}

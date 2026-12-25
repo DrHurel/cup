@@ -5,6 +5,9 @@ target_sources(tmpl
             tmpl.cppm
             corpus.cppm
             resolve.cppm
+            from_source.cppm
+    PRIVATE
+        FromSource.cpp
 )
 target_compile_features(tmpl PUBLIC cxx_std_23)
 # cup scaffolds targets but does not wire dependencies between them, so module

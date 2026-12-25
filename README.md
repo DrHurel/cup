@@ -219,6 +219,7 @@ cup register                       register a third-party dependency
 cup unregister [name]              remove a third-party dependency
 cup template list                  list library-component templates
 cup template new [name]            add a project-local template
+cup template new [name] --from <file>  make one from an existing source file
 cup completion <install|bash|zsh|fish|powershell>  install or print shell completion
 cup --version, -v                  print cup's version and the commit it was built from
 ```
@@ -393,7 +394,7 @@ single service (`run_command_func()` etc.).
 | `posix` | — | POSIX backend (fork+exec, termios, libcurl). Built only on non-Windows hosts. |
 | `windows` | — | Windows backend (CreateProcessW, the console API, WinHTTP). Built only on Windows. |
 | `project` | `:config`, `:io` | Reads/writes a project's `cup.toml` and derives on-disk paths from it. |
-| `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
+| `tmpl` | `:corpus`, `:resolve`, `:from_source` | Built-in template corpus, template-path resolution and source-to-template conversion for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
 | `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
@@ -457,7 +458,25 @@ directory of the same shape into `.cup/templates/<kind>/`; `cup template new`
 copies a built-in there to start from. A modules library kind needs a
 `source.cppm.tmpl` and a `CMakeLists.txt.tmpl`; a headers kind uses
 `source.h.tmpl` + `source.cpp.tmpl`. Placeholders use `{{name}}` syntax (`name`,
-`filename`, `module`, `symbol`, `namespace`, `module_import`).
+`filename`, `module`, `symbol`, `namespace`, `module_import`); `{{open_braces}}`
+stands for a literal `{{`.
+
+`cup template new [name] --from <file>` makes a kind from code you already have:
+
+```sh
+cup template new repository --from src/libs/users/UserRepository.hpp
+cup add lib                     # "repository" is now one of the kinds
+```
+
+- A modules project takes a module interface unit (`.cppm`); a C++11/14/17
+  project takes a header, together with the `.cpp` of the same name next to it
+  if there is one.
+- The component's name, the namespace it is declared in, its module name, its
+  include guard and the include of its own header become placeholders, in
+  comments and strings too. Everything else is copied as is, so read the result
+  over in `.cup/templates/<kind>/`.
+- The component is the type or function named like the file, or else the only
+  type in it. If neither settles it, cup asks.
 
 ## Toolchain requirements
 

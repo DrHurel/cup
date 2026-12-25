@@ -56,7 +56,7 @@ std::vector<std::string> unresolved_placeholders(std::string_view content) {
     for (auto it = std::cregex_iterator(content.data(), content.data() + content.size(),
                                         placeholder_regex());
          it != std::cregex_iterator(); ++it) {
-        if (!it->str().starts_with('$')) {
+        if (!it->str().starts_with('$') && it->str() != tmpl::kOpenBraces) {
             unique.insert(it->str());
         }
     }
@@ -121,7 +121,7 @@ std::expected<std::string, error::Error> render(const std::filesystem::path& roo
         return std::unexpected(error::Error(std::format(
             "template {}/{} has unresolved placeholders: {}", kind, name, join(left, ", "))));
     }
-    return content;
+    return replace_all(std::move(content), tmpl::kOpenBraces, "{{");
 }
 
 std::string rel(const std::filesystem::path& root, const std::filesystem::path& path) {

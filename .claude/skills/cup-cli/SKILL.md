@@ -38,6 +38,7 @@ cup register                       register a third-party dependency
 cup unregister [name]              remove a third-party dependency
 cup template list                  list library-component templates
 cup template new [name]            add a project-local template
+cup template new [name] --from <file>  make one from an existing source file
 cup completion <install|bash|zsh|fish|powershell>  install or print shell completion
 cup --version, -v                  print cup's version (and build SHA, for a GitHub-built binary)
 ```
@@ -69,7 +70,8 @@ cup --version, -v                  print cup's version (and build SHA, for a Git
   unless `--no-verify`), `cup compiler verify` to just check the current floor
   still builds in the image.
 - **Custom templates**: `cup template list` to see built-ins, `cup template
-  new <kind>` to copy one into `.cup/templates/<kind>/` for local overrides.
+  new <kind>` to copy one into `.cup/templates/<kind>/` for local overrides. `cup template new <kind> --from <file>` makes a kind from an
+  existing source file (module, header, or header + `.cpp` pair).
 
 ## This repo specifically (cup building cup)
 

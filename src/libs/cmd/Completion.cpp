@@ -224,7 +224,7 @@ std::string bash_completion() {
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
-    out += "        template) COMPREPLY=( $(compgen -W \"list new\" -- \"$cur\") );;\n";
+    out += "        template) COMPREPLY=( $(compgen -W \"list new --from\" -- \"$cur\") );;\n";
     out += "        completion) COMPREPLY=( $(compgen -W \"bash zsh fish powershell install\" -- \"$cur\") );;\n";
     out += "    esac\n";
     out += "}\n";
@@ -249,7 +249,7 @@ std::string zsh_completion() {
     out += "        init) compadd -- " + join(kInitFlags, " ") + ";;\n";
     out += "        compiler) compadd -- show set verify;;\n";
     out += "        docker) compadd -- new build push;;\n";
-    out += "        template) compadd -- list new;;\n";
+    out += "        template) compadd -- list new --from;;\n";
     out += "        completion) compadd -- bash zsh fish powershell install;;\n";
     out += "    esac\n";
     out += "}\n";
@@ -272,7 +272,7 @@ std::string fish_completion() {
     out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new'\n";
+    out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new --from'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell install'\n";
     return out;
 }
@@ -293,7 +293,7 @@ std::string powershell_completion() {
     out += "            'init' { " + ps_list(kInitFlags) + " }\n";
     out += "            'compiler' { @('show', 'set', 'verify') }\n";
     out += "            'docker' { @('new', 'build', 'push') }\n";
-    out += "            'template' { @('list', 'new') }\n";
+    out += "            'template' { @('list', 'new', '--from') }\n";
     out += "            'completion' { @('bash', 'zsh', 'fish', 'powershell', 'install') }\n";
     out += "            { $_ -in " + ps_list(kModeCommands) + " } { " + ps_list(kBuildModes) + " }\n";
     out += "            default { @() }\n";
