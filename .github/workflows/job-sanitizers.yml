@@ -1,0 +1,71 @@
+name: Sanitizers
+
+# Reusable: runs cup's own test suite in one sanitizer MODE (Asan or Tsan).
+# The mode's flags live in cup itself (src/libs/cmd/Build.cpp), not in
+# CMakeLists.txt, so this job takes the cup that job-build.yml just built in
+# Debug and has it build and test the repository: `cup test <mode>`, what a
+# cup user runs on their own project.
+#
+# Runs in `image`, the same job-ci-images.yml image the build job used, for
+# the libstdc++ the downloaded cup needs and the toolchain it drives.
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: 'Sanitizer MODE to build and test (Asan or Tsan)'
+        required: true
+        type: string
+      artifact-name:
+        description: 'Name of the Debug build-tree artifact carrying the cup to run (a job-build.yml output)'
+        required: true
+        type: string
+      image:
+        description: 'CI image to run in -- the one the build job used (a job-ci-images.yml output)'
+        required: true
+        type: string
+
+jobs:
+  test:
+    name: sanitizers (${{ inputs.mode }})
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ inputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # This job never pushes back to the repo; no reason to leave the
+          # checkout token persisted in .git/config.
+          persist-credentials: false
+
+      - name: Download the Debug build tree
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: build/Debug
+
+      # Keyed on the image and the mode, for job-build.yml's reasons.
+      - name: Cache FetchContent dependencies
+        uses: actions/cache@v4
+        with:
+          path: build/${{ inputs.mode }}/_deps
+          key: deps-${{ inputs.image }}-${{ inputs.mode }}-${{ hashFiles('third_party/CMakeLists.txt') }}
+          restore-keys: deps-${{ inputs.image }}-${{ inputs.mode }}-
+
+      # download-artifact drops the executable bit, and some tests expect
+      # permission errors root never gets (see job-unit-test.yml).
+      - name: Prepare the workspace for the non-root user
+        run: |
+          chmod +x build/Debug/bin/cup
+          chown -R runner:runner "$GITHUB_WORKSPACE"
+
+      - name: Build and test under the sanitizer
+        run: su runner -c "build/Debug/bin/cup test ${{ inputs.mode }}"
