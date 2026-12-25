@@ -115,8 +115,12 @@ TOML
     "$CUP_BIN" completion fish > cup.fish
     run fish --no-config -c 'source cup.fish; complete -C "cup task "'
     [ "$(sort <<< "$output" | xargs)" = "build fail show where" ]
-    run fish --no-config -c 'source cup.fish; complete -C "cup task build "'
-    [ -z "$output" ]
+    for name in build docker init; do
+        run fish --no-config -c "source cup.fish; complete -C 'cup task $name '"
+        [ -z "$output" ]
+    done
+    run fish --no-config -c 'source cup.fish; complete -C "cup docker "'
+    [ "$(sort <<< "$output" | xargs)" = "build new push" ]
 }
 
 @test "PowerShell completes the task names" {

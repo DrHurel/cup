@@ -275,18 +275,24 @@ std::string fish_completion() {
         out += "complete -c cup -n __fish_use_subcommand -a " + c.name + " -d " + fish_quote(c.summary) +
                "\n";
     }
-    out += "complete -c cup -n '__fish_seen_subcommand_from add' -a '" + join(kCategories, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from " + join(kModeCommands, " ") +
-           "; and not __fish_seen_subcommand_from task' -a '" +
-           join(kBuildModes, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
+    // after offers candidates once one of commands is on the line — unless it is
+    // there as a task's name, which may be a built-in's (`cup task build`).
+    const auto after = [&out](std::string_view commands, std::string_view candidates) {
+        out += std::format(
+            "complete -c cup -n '__fish_seen_subcommand_from {}; "
+            "and not __fish_seen_subcommand_from task' -a '{}'\n",
+            commands, candidates);
+    };
+    after("add", join(kCategories, " "));
+    after(join(kModeCommands, " "), join(kBuildModes, " "));
+    after("init", join(kInitFlags, " "));
+    after("compiler", "show set verify");
+    after("docker", "new build push");
+    after("template", "list new");
+    after("completion", "bash zsh fish powershell install");
     out += "complete -c cup -n 'set -l words (commandline -opc); test (count $words) -eq 2; "
            "and test $words[2] = task' -a '(" +
            kTaskNamesCommand + " 2>/dev/null)'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell install'\n";
     return out;
 }
 
