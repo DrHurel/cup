@@ -24,7 +24,8 @@ name: C++ CI
 #
 #   coverage ──────────────────────────────┬──> sonarcloud ──> deploy-pages (main push only)
 #   build-debug ──┬──> unit-test-debug      │
-#                 └──> functional-test-debug│
+#                 ├──> functional-test-debug│
+#                 └──> sanitizers-asan / sanitizers-tsan (*)
 #   build-release ┬──> unit-test-release    │
 #         (*)     └──> functional-test-release ──> release-main (main push only)
 #   build-deb (*) ──────────────────────────> release-main (main push only)
@@ -143,6 +144,30 @@ jobs:
     with:
       image: ${{ needs.images.outputs.gcc15 }}
       mode: Debug
+      artifact-name: ${{ needs.build-debug.outputs.artifact-name }}
+    permissions:
+      contents: read
+      packages: read
+
+  sanitizers-asan:
+    needs: [images, build-debug]
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/job-sanitizers.yml
+    with:
+      image: ${{ needs.images.outputs.gcc15 }}
+      mode: Asan
+      artifact-name: ${{ needs.build-debug.outputs.artifact-name }}
+    permissions:
+      contents: read
+      packages: read
+
+  sanitizers-tsan:
+    needs: [images, build-debug]
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/job-sanitizers.yml
+    with:
+      image: ${{ needs.images.outputs.gcc15 }}
+      mode: Tsan
       artifact-name: ${{ needs.build-debug.outputs.artifact-name }}
     permissions:
       contents: read
