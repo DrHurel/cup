@@ -217,6 +217,8 @@ cup docker build [name]            build image(s); bumps the version on a change
 cup docker push [name]             push image(s) to the configured registry
 cup register                       register a third-party dependency
 cup unregister [name]              remove a third-party dependency
+cup link [target] [dep...]         make an app, lib or test depend on a lib or a third-party dependency
+cup unlink [target] [dep...]       undo a `cup link`
 cup template list                  list library-component templates
 cup template new [name]            add a project-local template
 cup completion <install|bash|zsh|fish|powershell>  install or print shell completion
@@ -268,6 +270,36 @@ CMake on the runner.
 - **Static linking** (`-static`) isn't supported by the sanitizers.
 - **Windows** is untested: the sanitizers need runtime libraries that MSYS2's
   GCC may not ship. Alpine's GCC has none.
+
+## Wiring dependencies
+
+`cup link <target> <dep>...` makes one of the project's apps, libs or tests
+depend on something else, by adding a `target_link_libraries` line next to the
+target's declaration. Without arguments it prompts.
+
+```sh
+cup link json text              # lib json uses lib text
+cup link hello json             # app hello uses json, and text through it
+cup link hello fmt              # a dependency registered with cup register
+cup link json_test GTest::gtest_main  # one specific CMake target
+cup unlink hello fmt            # take it out again
+```
+
+- **Libs** pass their dependencies on (`PUBLIC`, or `INTERFACE` for a
+  header-only lib); apps and tests keep theirs `PRIVATE`. A dependency between
+  libs that would close a cycle is refused.
+- **Third-party** names stand for the CMake target the dependency usually
+  provides: `Name::Name` for a system package (`find_package`), `name` for a
+  submodule or a download. When it is called something else, give the target
+  itself (`GTest::gtest_main`). `cup unregister` also removes the lines linking
+  the dependency.
+- **System packages need CMake ≥ 3.24** to be linked from `src/`: cup sets
+  `CMAKE_FIND_PACKAGE_TARGETS_GLOBAL` in `third_party/CMakeLists.txt`, which
+  older releases ignore.
+- **Make** projects have nothing to wire: every app, lib and test already sees
+  every lib. A third-party library's linker flags go in `CUP_TP_LIBS`.
+
+cup writes the build side only; the `import` or `#include` is yours to add.
 
 ## Adopting an existing project
 
@@ -396,7 +428,7 @@ single service (`run_command_func()` etc.).
 | `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
-| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
+| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:link`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
 
 ### Runtime flow: `cup new`
 

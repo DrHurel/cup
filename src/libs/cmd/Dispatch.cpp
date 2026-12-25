@@ -21,7 +21,7 @@ import ui;
 namespace cmd {
 
 std::span<const Command> commands() {
-    static const std::array<Command, 16> table{{
+    static const std::array<Command, 18> table{{
         {"new", "create a new C++ project", &run_new},
         {"init", "turn the current directory's project into a cup project", &run_init},
         {"add", "scaffold an app, lib, or test (interactive)", &run_add},
@@ -38,6 +38,8 @@ std::span<const Command> commands() {
         {"docker", "manage build images <new|build|push>", &run_docker},
         {"register", "register a third-party dependency", &run_register},
         {"unregister", "remove a third-party dependency [name]", &run_unregister},
+        {"link", "make a target depend on a lib or third-party <target> <dep>...", &run_link},
+        {"unlink", "undo a link <target> <dep>...", &run_unlink},
     }};
     return table;
 }

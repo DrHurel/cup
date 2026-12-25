@@ -31,6 +31,7 @@ constexpr std::string_view kThirdPartyHeader =
     "# Third-party dependencies, registered via `cup register`.\n"
     "# git submodules -> add_subdirectory, cmake downloads -> FetchContent,\n"
     "# system packages -> find_package.\n\n"
+    "set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL TRUE)\n"
     "include(FetchContent)\n";
 
 constexpr std::string_view kThirdPartyMakeHeader =
@@ -91,6 +92,9 @@ std::expected<void, error::Error> prepare_third_party(const project::Project& pr
         !ensured.has_value()) {
         return ensured;
     }
+    if (auto shared = share_found_packages(proj); !shared.has_value()) {
+        return shared;
+    }
     return scaffold::ensure_line_before(proj.root, proj.path("CMakeLists.txt"),
                                         "add_subdirectory(third_party)", "add_subdirectory(src/libs)");
 }
@@ -140,6 +144,15 @@ std::vector<Dependency> discover_make_dependencies(const project::Project& proj)
 }
 
 }  // namespace
+
+std::expected<void, error::Error> share_found_packages(const project::Project& proj) {
+    if (!std::filesystem::exists(third_party_cmake(proj))) {
+        return {};
+    }
+    return scaffold::ensure_line_before(proj.root, third_party_cmake(proj),
+                                        "set(CMAKE_FIND_PACKAGE_TARGETS_GLOBAL TRUE)",
+                                        "include(FetchContent)");
+}
 
 std::vector<Dependency> discover_dependencies(const project::Project& proj) {
     if (proj.uses_make()) {
@@ -477,6 +490,13 @@ std::expected<void, error::Error> run_unregister(std::span<const std::string> ar
     if (!*ok) {
         ui::skipped(dep->name);
         return {};
+    }
+    // Before the dependency itself, so a failure half-way never leaves a target
+    // linking something that is gone. Make wires nothing per target.
+    if (!proj->uses_make()) {
+        if (auto unlinked = unlink_third_party(*proj, dep->name); !unlinked.has_value()) {
+            return unlinked;
+        }
     }
     if (dep->method == kMethodSubmodule) {
         return remove_submodule(*proj, dep->name);
