@@ -229,8 +229,8 @@ std::string bash_completion() {
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
-    out += "        task) if [ \"$COMP_CWORD\" -eq 2 ]; then COMPREPLY=( $(compgen -W \"$(" +
-           kTaskNamesCommand + " 2>/dev/null)\" -- \"$cur\") ); fi;;\n";
+    out += R"sh(        task) if [ "$COMP_CWORD" -eq 2 ]; then COMPREPLY=( $(compgen -W "$()sh" +
+           kTaskNamesCommand + R"sh( 2>/dev/null)" -- "$cur") ); fi;;)sh" + "\n";
     out += "        template) COMPREPLY=( $(compgen -W \"list new\" -- \"$cur\") );;\n";
     out += "        completion) COMPREPLY=( $(compgen -W \"bash zsh fish powershell install\" -- \"$cur\") );;\n";
     out += "    esac\n";

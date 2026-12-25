@@ -1,4 +1,5 @@
 module;
+#include <format>
 #include <string>
 #include <utility>
 export module error:error;
@@ -41,7 +42,7 @@ private:
 };
 
 [[nodiscard]] Error exit_error(int status) {
-    Error e("exit status " + std::to_string(status), Error::Kind::Exit);
+    Error e(std::format("exit status {}", status), Error::Kind::Exit);
     e.exit_status_ = status;
     return e;
 }
