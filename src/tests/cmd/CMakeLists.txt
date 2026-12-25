@@ -50,3 +50,8 @@ add_executable(link_test link_test.cpp)
 target_compile_features(link_test PRIVATE cxx_std_23)
 target_link_libraries(link_test PRIVATE cmd project ui error test_support Catch2::Catch2WithMain)
 add_test(NAME link_test COMMAND link_test)
+
+add_executable(format_test format_test.cpp)
+target_compile_features(format_test PRIVATE cxx_std_23)
+target_link_libraries(format_test PRIVATE cmd platform error test_support Catch2::Catch2WithMain)
+add_test(NAME format_test COMMAND format_test)

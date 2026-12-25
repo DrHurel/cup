@@ -19,6 +19,7 @@
     run "$CUP_BIN" --help
     [ "$status" -eq 0 ]
     [[ "$output" == *"usage: cup <command> [args]"* ]]
+    [[ "$output" == *"  format "* ]]
 }
 
 @test "-h prints usage and exits 0" {

@@ -21,8 +21,8 @@ export import project;
 export namespace cmd {
 
 // run_new bootstraps a new thin cup project: a cup.toml marker, the root
-// CMakeLists.txt (or Makefile), the src/{apps,libs} tree, a .gitignore, the
-// default build image's Dockerfile, and a git repo. The project carries no
+// CMakeLists.txt (or Makefile), the src/{apps,libs} tree, a .gitignore, a
+// .clang-format, the default build image's Dockerfile, and a git repo. The project carries no
 // build tooling of its own — a globally installed cup manages it.
 [[nodiscard]] std::expected<void, error::Error> run_new(std::span<const std::string> args);
 

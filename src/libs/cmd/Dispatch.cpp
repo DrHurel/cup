@@ -21,7 +21,7 @@ import ui;
 namespace cmd {
 
 std::span<const Command> commands() {
-    static const std::array<Command, 18> table{{
+    static const std::array<Command, 19> table{{
         {"new", "create a new C++ project", &run_new},
         {"init", "turn the current directory's project into a cup project", &run_init},
         {"add", "scaffold an app, lib, or test (interactive)", &run_add},
@@ -31,6 +31,7 @@ std::span<const Command> commands() {
         {"run", "build then run an app [MODE] [app] [-- args]", &run_run},
         {"test", "build then run the test suite [MODE]", &run_test},
         {"retest", "wipe build/ then run the test suite [MODE]", &run_retest},
+        {"format", "format the project's sources with clang-format [--check]", &run_format},
         {"clean", "remove the build/ directory", &run_clean},
         {"template", "list or add project-local templates <list|new>", &run_template},
         {"completion", "install or print shell completion <install|bash|zsh|fish>", &run_completion},

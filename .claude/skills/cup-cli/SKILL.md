@@ -27,6 +27,7 @@ cup rebuild [MODE]                 wipe build/ then compile
 cup run [MODE] [app] [-- args]     build then run an app
 cup test [MODE]                    build then run the test suite (ctest)
 cup retest [MODE]                  wipe build/ then run the test suite
+cup format [--check]               format the project's sources with clang-format (--check: only list)
 cup clean                          remove the build/ directory
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)

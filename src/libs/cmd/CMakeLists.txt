@@ -9,6 +9,7 @@ target_sources(cmd
         Docker.cpp
         New.cpp
         Init.cpp
+        Format.cpp
         Add.cpp
         Template.cpp
         Completion.cpp
@@ -22,6 +23,7 @@ target_sources(cmd
             docker.cppm
             new.cppm  # partition token is :new_project, see new.cppm
             init.cppm
+            format.cppm
             add.cppm
             template.cppm  # partition token is :template_cmd, see template.cppm
             completion.cppm

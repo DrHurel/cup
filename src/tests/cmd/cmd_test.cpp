@@ -704,7 +704,7 @@ TEST_CASE("commands lists the ported commands in cup's order", "[cmd][dispatch]"
     const auto cmds = cmd::commands();
     const std::vector<std::string> names{
         "new",     "init",      "add",       "configure",  "build",       "rebuild",   "run",      "test",
-        "retest",  "clean",     "template",  "completion", "compiler",    "docker",
+        "retest",  "format",    "clean",     "template",  "completion", "compiler",    "docker",
         "register", "unregister", "link", "unlink"};
     REQUIRE(cmds.size() == names.size());
     for (std::size_t i = 0; i < names.size(); ++i) {

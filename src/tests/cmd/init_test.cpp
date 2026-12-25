@@ -293,6 +293,30 @@ TEST_CASE("run_init scaffolds a fresh tree in a directory with no build file", "
     REQUIRE(read(dir.path() / "notes.txt") == "keep me\n");
 }
 
+TEST_CASE("run_init creates .clang-format only when the project has no style file", "[init][format]") {
+    SECTION("none yet") {
+        const TempDir dir;
+        dir.write("CMakeLists.txt", kExistingCMake);
+        REQUIRE(run_init_in(dir, {}).has_value());
+        REQUIRE(read(dir.path() / ".clang-format").contains("BasedOnStyle: LLVM"));
+    }
+    SECTION("an existing one is left byte-for-byte unchanged") {
+        const TempDir dir;
+        const std::string style = "BasedOnStyle: GNU\r\n# mine, no final newline";
+        dir.write("CMakeLists.txt", kExistingCMake);
+        dir.write(".clang-format", style);
+        REQUIRE(run_init_in(dir, {}).has_value());
+        REQUIRE(read(dir.path() / ".clang-format") == style);
+    }
+    SECTION("_clang-format, the alternative name, is not shadowed") {
+        const TempDir dir;
+        dir.write("CMakeLists.txt", kExistingCMake);
+        dir.write("_clang-format", "BasedOnStyle: GNU\n");
+        REQUIRE(run_init_in(dir, {}).has_value());
+        REQUIRE_FALSE(std::filesystem::exists(dir.path() / ".clang-format"));
+    }
+}
+
 TEST_CASE("run_init flags override detection", "[init]") {
     const TempDir dir;
     dir.write("CMakeLists.txt", kExistingCMake);
