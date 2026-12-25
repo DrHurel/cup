@@ -5,6 +5,9 @@ module;
 #include <expected>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -92,14 +95,97 @@ std::string join(std::span<const std::string> args) {
     return out;
 }
 
+struct Sanitizer {
+    std::string_view mode;
+    std::string_view cmake_config;  // the mode, as CMake spells it in CMAKE_CXX_FLAGS_<CONFIG>
+    std::string_view flags;
+};
+
+// The sanitizer modes' compiler flags. cup passes them on the command line
+// rather than writing them into the project's build files, so a project
+// scaffolded by an older cup, or adopted by `cup init`, gets the modes too.
+// CMake and cup's Makefile both hand the compile flags to the link step as
+// well, which is what pulls in the sanitizer runtime.
+//
+// ThreadSanitizer cannot be combined with AddressSanitizer, hence two modes.
+// UBSan only prints by default: -fno-sanitize-recover makes a finding fail
+// the test that hit it.
+constexpr std::array kSanitizers{
+    Sanitizer{"Asan", "ASAN",
+              "-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined "
+              "-fno-sanitize-recover=all"},
+    Sanitizer{"Tsan", "TSAN", "-O1 -g -fno-omit-frame-pointer -fsanitize=thread"},
+};
+
+// Added to the Asan flags in a modules project. GCC 15 crashes ("internal
+// compiler error: in tree_node") writing the compiled interface of a module
+// when these UBSan checks carry the data their report prints, and standard
+// headers such as <functional> are enough to bring one in. Trapping keeps the
+// checks without that data: a finding kills the program with SIGILL instead of
+// printing a message.
+constexpr std::string_view kModulesUbsanTrap =
+    "-fsanitize-trap=shift,integer-divide-by-zero,signed-integer-overflow,return,unreachable";
+
+// The entry of a sanitizer mode, or nullptr for any other mode.
+const Sanitizer* find_sanitizer(std::string_view mode) {
+    const auto found = std::ranges::find(kSanitizers, mode, &Sanitizer::mode);
+    return found == kSanitizers.end() ? nullptr : std::to_address(found);
+}
+
+// The Makefile `make` would read in dir (it tries the names in this order),
+// empty when there is none.
+std::string read_makefile(const std::filesystem::path& dir) {
+    for (const std::string_view name : {"GNUmakefile", "makefile", "Makefile"}) {
+        if (std::ifstream in(dir / name, std::ios::binary); in) {
+            return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        }
+    }
+    return {};
+}
+
+// The variables selecting mode on make's command line. A Makefile adopted by
+// `cup init` may know nothing of the sanitizer modes: it would ignore them and
+// build uninstrumented, so its tests would pass without checking anything.
+// That is an error. Flags the Makefile defines itself win over cup's.
+std::expected<std::vector<std::string>, error::Error> make_mode_args(const project::Project& proj,
+                                                                     std::string_view mode) {
+    std::vector args{std::format("MODE={}", mode)};
+    const Sanitizer* sanitizer = find_sanitizer(mode);
+    if (sanitizer == nullptr) {
+        return args;
+    }
+    const std::string makefile = read_makefile(proj.root);
+    const std::string variable = std::format("CXXFLAGS_{}", mode);
+    if (makefile.contains("CXXFLAGS_$(MODE)")) {
+        if (!makefile.contains(variable)) {
+            args.push_back(std::format("{}={}", variable, sanitizer->flags));
+        }
+        return args;
+    }
+    if (makefile.contains(mode)) {
+        return args;
+    }
+    return std::unexpected(error::Error(
+        std::format("the Makefile has no {0} mode: compile and link with $(CXXFLAGS_$(MODE)), "
+                    "or handle MODE={0} in it",
+                    mode)));
+}
+
 std::expected<void, error::Error> make_build(const project::Project& proj, std::string_view mode) {
-    const std::vector args{std::format("MODE={}", mode)};
-    return run_shell(proj.root, "make", args);
+    const auto args = make_mode_args(proj, mode);
+    if (!args.has_value()) {
+        return std::unexpected(args.error());
+    }
+    return run_shell(proj.root, "make", *args);
 }
 
 std::expected<void, error::Error> make_test(const project::Project& proj, std::string_view mode) {
-    const std::vector<std::string> args{std::format("MODE={}", mode), "test"};
-    return run_shell(proj.root, "make", args);
+    auto args = make_mode_args(proj, mode);
+    if (!args.has_value()) {
+        return std::unexpected(std::move(args).error());
+    }
+    args->emplace_back("test");
+    return run_shell(proj.root, "make", *args);
 }
 
 }  // namespace
@@ -170,6 +256,17 @@ std::expected<void, error::Error> configure(const project::Project& proj, std::s
         "-G", "Ninja",
         std::format("-DCMAKE_BUILD_TYPE={}", mode),
     };
+    if (const Sanitizer* sanitizer = find_sanitizer(mode); sanitizer != nullptr) {
+        const std::string_view config = sanitizer->cmake_config;
+        std::string flags(sanitizer->flags);
+        if (sanitizer->mode == "Asan" && proj.config.uses_modules()) {
+            flags += std::format(" {}", kModulesUbsanTrap);
+        }
+        args.push_back(std::format("-DCMAKE_C_FLAGS_{}={}", config, flags));
+        args.push_back(std::format("-DCMAKE_CXX_FLAGS_{}={}", config, flags));
+        // A C++-only project never reads the C flags; that is no mistake.
+        args.emplace_back("--no-warn-unused-cli");
+    }
     // The gate must be set before CMakeLists.txt's project() call, so it goes
     // in as a -D rather than a committed `set()` — that also lets it track
     // whichever CMake is actually installed instead of going stale the moment

@@ -178,6 +178,95 @@ TEST_CASE("parse_mode defaults to Debug and only consumes a recognised mode toke
     }
 }
 
+TEST_CASE("parse_mode recognises the sanitizer modes", "[cmd][parse_mode][sanitizer]") {
+    for (const std::string mode : {"Asan", "Tsan"}) {
+        const std::vector<std::string> args{mode, "app"};
+        const auto [parsed, rest] = cmd::parse_mode(args);
+        REQUIRE(parsed == mode);
+        REQUIRE(rest.size() == 1);
+    }
+}
+
+TEST_CASE("configure passes the sanitizer flags to CMake, and only in the sanitizer modes",
+          "[cmd][configure][sanitizer]") {
+    const TempDir dir;
+    const Project proj = make_project(dir);
+    const StubRunCommand stub;
+
+    REQUIRE(cmd::configure(proj, "Asan").has_value());
+    REQUIRE(cmd::configure(proj, "Tsan").has_value());
+    REQUIRE(cmd::configure(proj, "Debug").has_value());
+
+    REQUIRE(stub.calls().size() == 3);
+    const std::string& asan = stub.calls()[0];
+    REQUIRE(asan.contains("-DCMAKE_BUILD_TYPE=Asan"));
+    REQUIRE(asan.contains("-DCMAKE_C_FLAGS_ASAN=-O1"));
+    REQUIRE(asan.contains("-DCMAKE_CXX_FLAGS_ASAN=-O1"));
+    REQUIRE(asan.contains("-fsanitize=address,undefined"));
+    REQUIRE(asan.contains("-fno-sanitize-recover=all"));
+    const std::string& tsan = stub.calls()[1];
+    REQUIRE(tsan.contains("-DCMAKE_CXX_FLAGS_TSAN=-O1"));
+    REQUIRE(tsan.contains("-fsanitize=thread"));
+    REQUIRE_FALSE(tsan.contains("address"));
+    REQUIRE_FALSE(stub.calls()[2].contains("-fsanitize"));
+}
+
+TEST_CASE("only a modules project traps the UBSan checks GCC cannot write into a module",
+          "[cmd][configure][sanitizer]") {
+    const TempDir dir;
+    Project proj = make_project(dir);
+    const StubRunCommand stub;
+
+    REQUIRE(cmd::configure(proj, "Asan").has_value());
+    REQUIRE(cmd::configure(proj, "Tsan").has_value());
+    proj.config.cpp_standard = 17;
+    REQUIRE(cmd::configure(proj, "Asan").has_value());
+
+    REQUIRE(stub.calls()[0].contains("-fsanitize-trap="));
+    REQUIRE_FALSE(stub.calls()[1].contains("-fsanitize-trap="));
+    REQUIRE_FALSE(stub.calls()[2].contains("-fsanitize-trap="));
+}
+
+TEST_CASE("the sanitizer modes under Make", "[cmd][make][sanitizer]") {
+    const TempDir dir;
+    const Project proj = make_project(dir, "make");
+    const ScopedCwd cwd(dir.path());
+    const StubRunCommand stub;
+
+    SECTION("a cup Makefile gets the flags on the command line") {
+        dir.write("Makefile", "CXXFLAGS := $(CXXFLAGS_$(MODE))\n");
+        REQUIRE(cmd::build(proj, "Asan").has_value());
+        REQUIRE(cmd::run_test(std::vector<std::string>{"Tsan"}).has_value());
+        REQUIRE(stub.calls().size() == 2);
+        REQUIRE(stub.calls()[0].starts_with("make MODE=Asan CXXFLAGS_Asan=-O1"));
+        REQUIRE(stub.calls()[1].starts_with("make MODE=Tsan CXXFLAGS_Tsan=-O1"));
+        REQUIRE(stub.calls()[1].ends_with("-fsanitize=thread test"));
+    }
+
+    SECTION("flags the Makefile defines itself are left alone") {
+        dir.write("Makefile", "CXXFLAGS_Asan := -fsanitize=address\n"
+                              "CXXFLAGS := $(CXXFLAGS_$(MODE))\n");
+        REQUIRE(cmd::build(proj, "Asan").has_value());
+        REQUIRE(stub.calls() == std::vector<std::string>{"make MODE=Asan"});
+    }
+
+    SECTION("a Makefile handling the mode its own way only gets MODE") {
+        dir.write("Makefile", "ifeq ($(MODE),Asan)\nCXXFLAGS += -fsanitize=address\nendif\n");
+        REQUIRE(cmd::build(proj, "Asan").has_value());
+        REQUIRE(stub.calls() == std::vector<std::string>{"make MODE=Asan"});
+    }
+
+    SECTION("a Makefile that would ignore the mode is refused, not built uninstrumented") {
+        dir.write("Makefile", "all:\n\tc++ main.cpp\n");
+        const auto built = cmd::build(proj, "Asan");
+        REQUIRE_FALSE(built.has_value());
+        REQUIRE(built.error().message().contains("the Makefile has no Asan mode"));
+        REQUIRE_FALSE(cmd::run_test(std::vector<std::string>{"Tsan"}).has_value());
+        REQUIRE(stub.calls().empty());
+        REQUIRE(cmd::build(proj, "Release").has_value());
+    }
+}
+
 TEST_CASE("build_dir joins root, build, and the mode", "[cmd][build_dir]") {
     const TempDir dir;
     const Project proj = make_project(dir);

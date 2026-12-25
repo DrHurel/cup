@@ -55,8 +55,8 @@ void usage() {
     }
     std::println();
     std::println(
-        "MODE is one of Debug (default), Release, or Coverage; each gets its own "
-        "build/<MODE> tree.");
+        "MODE is one of Debug (default), Release, Coverage, Asan (AddressSanitizer + "
+        "UBSan), or Tsan (ThreadSanitizer); each gets its own build/<MODE> tree.");
 }
 
 // print_version reports cup's own cup_version (from this project's cup.toml,
