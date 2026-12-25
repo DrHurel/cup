@@ -59,6 +59,18 @@
     [[ " ${COMPREPLY[*]} " == *" verify "* ]]
 }
 
+@test "bash completion suggests format and its --check flag" {
+    source <("$CUP_BIN" completion bash)
+    COMP_WORDS=(cup fo)
+    COMP_CWORD=1
+    _cup
+    [ "${COMPREPLY[*]}" = "format" ]
+    COMP_WORDS=(cup format --)
+    COMP_CWORD=2
+    _cup
+    [ "${COMPREPLY[*]}" = "--check" ]
+}
+
 @test "bash completion offers no third-level suggestions for a plain command" {
     source <("$CUP_BIN" completion bash)
     COMP_WORDS=(cup clean "")
