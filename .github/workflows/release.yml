@@ -154,7 +154,7 @@ jobs:
       # One file for every asset, named as published: `sha256sum -c
       # --ignore-missing SHA256SUMS` checks whichever were downloaded.
       - name: Checksums
-        run: cd dist && sha256sum cup-linux-x86_64-musl *.deb | tee SHA256SUMS
+        run: cd dist && sha256sum -- cup-linux-x86_64-musl *.deb | tee SHA256SUMS
 
       - name: Create GitHub Release
         # SHA-pinned, not @v2: this step runs with contents:write and
