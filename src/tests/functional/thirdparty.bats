@@ -73,3 +73,22 @@ setup() {
     [ -d .cup/templates/myclass ]
     [ -f .cup/templates/myclass/CMakeLists.txt.tmpl ]
 }
+
+@test "a scaffolded CMake project warns about its own code, not its dependencies" {
+    mkdir "$BATS_TEST_TMPDIR/fresh"
+    cd "$BATS_TEST_TMPDIR/fresh"
+    "$CUP_BIN" init demo --std 17 --build-tool cmake
+    printf 'hello\n\n' | "$CUP_BIN" add app
+    printf '3\nFoo\n\nn\n' | "$CUP_BIN" register
+
+    # A vendored dependency in place of the package, which is not installed.
+    mkdir third_party/dep
+    echo 'void dep(int unused) {}' > third_party/dep/dep.cpp
+    echo 'add_library(dep STATIC dep/dep.cpp)' > third_party/CMakeLists.txt
+    echo 'void own(int unused) {}' >> src/apps/hello/hello.cpp
+
+    run "$CUP_BIN" build
+    [ "$status" -eq 0 ]
+    [ "$(grep -c 'warning: unused parameter' <<<"$output")" -eq 1 ]
+    grep -q 'hello.cpp.*warning: unused parameter' <<<"$output"
+}

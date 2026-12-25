@@ -1,4 +1,5 @@
 module;
+#include <algorithm>
 #include <array>
 #include <expected>
 #include <filesystem>
@@ -79,6 +80,20 @@ std::filesystem::path third_party_file(const project::Project& proj) {
     return third_party_cmake(proj);
 }
 
+// The root CMakeLists.txt templates open their warnings section with this line.
+constexpr std::string_view kWarningsHeader =
+    "# --- Warnings for the project's own code (cup keeps third_party above this line). ---";
+
+// third_party_anchor is the root CMakeLists.txt line third_party goes before:
+// the warnings section, so that its flags don't reach the dependencies, or
+// src/libs in a file without one (adopted, or written by an older cup).
+std::string_view third_party_anchor(const std::filesystem::path& root_cmake) {
+    const auto lines = scaffold::read_file_lines(root_cmake);
+    return lines.has_value() && std::ranges::contains(*lines, kWarningsHeader)
+               ? kWarningsHeader
+               : "add_subdirectory(src/libs)";
+}
+
 // prepare_third_party ensures the third-party file for the build tool exists
 // (and, for CMake, that the root build includes it before src/libs so
 // dependencies configure first). The Make root Makefile already `-include`s
@@ -91,8 +106,9 @@ std::expected<void, error::Error> prepare_third_party(const project::Project& pr
         !ensured.has_value()) {
         return ensured;
     }
-    return scaffold::ensure_line_before(proj.root, proj.path("CMakeLists.txt"),
-                                        "add_subdirectory(third_party)", "add_subdirectory(src/libs)");
+    const auto root_cmake = proj.path("CMakeLists.txt");
+    return scaffold::ensure_line_before(proj.root, root_cmake, "add_subdirectory(third_party)",
+                                        third_party_anchor(root_cmake));
 }
 
 // register_make_dep records a vendored dependency in third_party.mk: it adds

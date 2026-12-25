@@ -59,5 +59,10 @@ endif()
 include(CTest)
 enable_testing()
 
+# --- Warnings for the project's own code (cup keeps third_party above this line). ---
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra)
+endif()
+
 add_subdirectory(src/libs)
 add_subdirectory(src/apps)
