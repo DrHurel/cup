@@ -31,6 +31,7 @@ case "$PACKAGE" in
         # The apt output only matters when the install fails.
         apt-get install -y "$PACKAGE" > /tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
         test "$(command -v cup)" = /usr/bin/cup
+        test -s /usr/share/doc/cup/copyright
         ;;
     *)
         cp "$PACKAGE" /usr/local/bin/cup

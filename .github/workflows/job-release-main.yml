@@ -32,6 +32,11 @@ jobs:
       contents: read
 
     steps:
+      # For the license files packed with the binary.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       # The artifact is the whole build tree (see build-static.yml), not
       # just the binary; the rest (test binaries, CTestTestfile.cmake, ...)
       # is simply unused here.
@@ -57,8 +62,9 @@ jobs:
         run: |
           chmod +x dist/bin/cup
           mv dist/bin/cup dist/cup-linux-x86_64-musl
+          cp LICENSE COPYRIGHT dist/
           cd dist
-          tar czf cup-linux-x86_64-musl.tar.gz cup-linux-x86_64-musl
+          tar czf cup-linux-x86_64-musl.tar.gz cup-linux-x86_64-musl LICENSE COPYRIGHT
           sha256sum cup-linux-x86_64-musl.tar.gz > cup-linux-x86_64-musl.tar.gz.sha256
           sha256sum ./*.deb > cup.deb.sha256
 

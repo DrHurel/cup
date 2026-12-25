@@ -558,3 +558,11 @@ Because the default build image already installs the system packages of any
 build time), `cup compiler verify` tests against exactly the third parties the
 project declares. Submodule and `cmake-download` dependencies build from source
 inside the container and need no image changes.
+
+## License
+
+cup is free software under the [GNU General Public License, version 3](LICENSE).
+**The projects you create with it are yours**: an additional permission lets
+you use the files cup generates, including the parts of its templates copied
+into them, under any terms you choose. [COPYRIGHT](COPYRIGHT) has the exact
+wording and the licenses of the libraries included in the release binaries.

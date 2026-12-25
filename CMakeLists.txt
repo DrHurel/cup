@@ -142,6 +142,10 @@ add_subdirectory(src/libs)
 add_subdirectory(src/apps)
 add_subdirectory(src/tests)
 
+# cup's license notice and those of the libraries linked into it, under the
+# name Debian requires (the full GPL is in base-files' common-licenses).
+install(FILES COPYRIGHT DESTINATION share/doc/cup RENAME copyright)
+
 # --- Packaging: a .deb for Debian/Ubuntu, alongside the musl-static release
 # binary (build-static.yml/README's Install section) for anyone who'd rather
 # `apt install ./cup.deb` and get it managed/removed the normal way. Only

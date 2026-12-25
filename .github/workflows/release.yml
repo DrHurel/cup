@@ -131,6 +131,11 @@ jobs:
       contents: write
 
     steps:
+      # For the license files published beside the binaries.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Download the static binary
         uses: actions/download-artifact@v4
         with:
@@ -151,10 +156,15 @@ jobs:
       - name: Rename for release
         run: mv dist/bin/cup dist/cup-linux-x86_64-musl
 
+      # The bare static binary carries no notice of its own; the .deb installs
+      # its copy as /usr/share/doc/cup/copyright.
+      - name: License files
+        run: cp LICENSE COPYRIGHT dist/
+
       # One file for every asset, named as published: `sha256sum -c
       # --ignore-missing SHA256SUMS` checks whichever were downloaded.
       - name: Checksums
-        run: cd dist && sha256sum -- cup-linux-x86_64-musl *.deb | tee SHA256SUMS
+        run: cd dist && sha256sum -- cup-linux-x86_64-musl *.deb LICENSE COPYRIGHT | tee SHA256SUMS
 
       - name: Create GitHub Release
         # SHA-pinned, not @v2: this step runs with contents:write and
@@ -172,6 +182,8 @@ jobs:
           files: |
             dist/cup-linux-x86_64-musl
             dist/*.deb
+            dist/LICENSE
+            dist/COPYRIGHT
             dist/SHA256SUMS
           fail_on_unmatched_files: true
           generate_release_notes: true
