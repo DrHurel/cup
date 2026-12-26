@@ -69,7 +69,9 @@ cup --version, -v                  print cup's version (and build SHA, for a Git
   unless `--no-verify`), `cup compiler verify` to just check the current floor
   still builds in the image.
 - **Custom templates**: `cup template list` to see built-ins, `cup template
-  new <kind>` to copy one into `.cup/templates/<kind>/` for local overrides.
+  new <kind>` to copy one into `.cup/templates/<kind>/` for local overrides. A
+  `name.pattern` file there (a regular expression) restricts the component
+  names `cup add` accepts for that kind.
 
 ## This repo specifically (cup building cup)
 

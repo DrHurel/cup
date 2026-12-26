@@ -30,6 +30,8 @@ if(BATS_EXECUTABLE)
            COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/completion.bats")
   add_test(NAME functional_init
            COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/init.bats")
+  add_test(NAME functional_name_pattern
+           COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/name_pattern.bats")
   add_test(NAME functional_sanitizers_workflow
            COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/sanitizers_workflow.bats")
   # One run per fixture: CMake headers, CMake modules, Make.
@@ -41,7 +43,8 @@ if(BATS_EXECUTABLE)
   endforeach()
   set_tests_properties(functional_dispatch functional_build_run functional_modules_build_run
                        functional_make_build_run functional_thirdparty functional_completion
-                       functional_init functional_sanitizers_workflow
+                       functional_init functional_name_pattern
+                       functional_sanitizers_workflow
                        PROPERTIES
                        ENVIRONMENT "CUP_BIN=$<TARGET_FILE:cup>")
 else()

@@ -7,6 +7,7 @@ export import error;
 
 export import :corpus;
 export import :resolve;
+export import :name_rule;
 
 // tmpl's Library.
 export namespace tmpl {
