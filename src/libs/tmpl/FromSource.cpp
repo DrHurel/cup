@@ -619,9 +619,8 @@ std::expected<void, error::Error> write_source_kind(const ComponentSource& sourc
     const bool modules = source.family == "modules";
     const bool compiled = source.definition_text.has_value();
     std::vector<std::pair<std::string_view, std::string>> files;
-    files.emplace_back(modules    ? "source.cppm.tmpl"
-                       : compiled ? "source.h.tmpl"
-                                  : "source.hpp.tmpl",
+    const std::string_view header_template = compiled ? "source.h.tmpl" : "source.hpp.tmpl";
+    files.emplace_back(modules ? "source.cppm.tmpl" : header_template,
                        placeholders(source.interface_text, names,
                                     modules ? exported_module(lexed.tokens) : std::nullopt));
     if (compiled) {

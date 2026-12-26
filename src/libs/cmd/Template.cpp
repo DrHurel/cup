@@ -40,24 +40,28 @@ struct NewOptions {
 std::expected<NewOptions, error::Error> parse_new_args(std::span<const std::string> args) {
     constexpr std::string_view kFrom = "--from";
     NewOptions opts;
-    for (std::size_t i = 0; i < args.size(); ++i) {
+    std::size_t i = 0;
+    while (i < args.size()) {
         const std::string_view arg = args[i];
-        if (arg == kFrom && i + 1 < args.size()) {
-            ++i;
-            opts.from = args[i];
-        } else if (arg.starts_with("--from=")) {
-            opts.from = arg.substr(kFrom.size() + 1);
-        } else if (arg.starts_with("-") && arg != kFrom) {
-            return std::unexpected(error::Error(
-                std::format("unknown flag \"{}\" (usage: cup template new [name] [--from <file>])", arg)));
-        } else if (arg != kFrom && opts.name.empty()) {
-            opts.name = arg;
-            continue;
-        } else if (arg != kFrom) {
+        ++i;
+        const bool joined = arg.starts_with("--from=");
+        if (joined || arg == kFrom) {
+            // The value is joined (--from=x) or the next argument (--from x).
+            opts.from = joined ? std::string(arg.substr(kFrom.size() + 1)) : std::string{};
+            if (!joined && i < args.size()) {
+                opts.from = args[i];
+                ++i;
+            }
+            if (opts.from.empty()) {
+                return std::unexpected(error::Error("--from needs a source file"));
+            }
+        } else if (arg.starts_with("-")) {
+            return std::unexpected(error::Error(std::format(
+                "unknown flag \"{}\" (usage: cup template new [name] [--from <file>])", arg)));
+        } else if (!opts.name.empty()) {
             return std::unexpected(error::Error(std::format("unexpected argument \"{}\"", arg)));
-        }
-        if (opts.from.empty()) {
-            return std::unexpected(error::Error("--from needs a source file"));
+        } else {
+            opts.name = arg;
         }
     }
     return opts;

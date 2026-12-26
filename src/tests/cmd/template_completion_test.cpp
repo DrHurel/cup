@@ -274,6 +274,7 @@ TEST_CASE("template_new rejects bad arguments and creates nothing", "[cmd][templ
 
     const std::vector<std::string> args = GENERATE(
         std::vector<std::string>{"kind", "--from"}, std::vector<std::string>{"kind", "--from="},
+        std::vector<std::string>{"kind", "--from", "Widget.hpp", "--from"},
         std::vector<std::string>{"kind", "--form", "Widget.hpp"},
         std::vector<std::string>{"kind", "extra", "--from", "Widget.hpp"},
         std::vector<std::string>{"kind", "--from", "missing.hpp"},
