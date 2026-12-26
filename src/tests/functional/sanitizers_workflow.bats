@@ -67,12 +67,26 @@ CPP
 
     # volatile keeps the 1000 accesses: folded into one per thread,
     # ThreadSanitizer misses the race when both happen at the same instant.
+    # It also misses it, on a busy machine, when one thread is done before the
+    # other starts: meet() keeps both alive throughout. Its relaxed atomics do
+    # not synchronise the threads, so the race is still one.
     cat > src/tests/bug.cpp <<'CPP'
+#include <atomic>
 #include <thread>
+std::atomic<int> arrived = 0;
 volatile int counter = 0;
-int main() {
-    std::thread other([] { for (int i = 0; i < 1000; ++i) counter = counter + 1; });
+void meet(int arrivals) {
+    arrived.fetch_add(1, std::memory_order_relaxed);
+    while (arrived.load(std::memory_order_relaxed) < arrivals) std::this_thread::yield();
+}
+void race() {
+    meet(2);
     for (int i = 0; i < 1000; ++i) counter = counter + 1;
+    meet(4);
+}
+int main() {
+    std::thread other(race);
+    race();
     other.join();
 }
 CPP
