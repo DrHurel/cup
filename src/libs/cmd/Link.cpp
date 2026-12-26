@@ -5,6 +5,7 @@ module;
 #include <filesystem>
 #include <format>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <regex>
 #include <set>
@@ -40,12 +41,13 @@ std::string read_code(const std::filesystem::path& path) {
 
 // link_calls returns the words of each target_link_libraries(<name> ...) call
 // in code, the target name itself left out.
-std::vector<std::vector<std::string>> link_calls(const std::string& code, std::string_view name) {
+std::vector<std::vector<std::string>> link_calls(std::string_view code, std::string_view name) {
     static const std::regex kCall(R"(\btarget_link_libraries\s*\()", std::regex::icase);
     std::vector<std::vector<std::string>> calls;
-    for (std::sregex_iterator it(code.begin(), code.end(), kCall), end; it != end; ++it) {
+    for (std::cregex_iterator it(code.data(), code.data() + code.size(), kCall), end; it != end;
+         ++it) {
         const auto open = static_cast<std::size_t>(it->position() + it->length());
-        std::istringstream words(code.substr(open, code.find(')', open) - open));
+        std::istringstream words(std::string(code.substr(open, code.find(')', open) - open)));
         std::string word;
         if (!(words >> word) || word != name) {
             continue;
@@ -63,8 +65,8 @@ std::vector<std::vector<std::string>> link_calls(const std::string& code, std::s
 // refuses to mix calls with and without a scope on one target, so a target
 // already wired by hand without one keeps to that form.
 std::string link_line(const Target& target, std::string_view item) {
-    const auto calls = link_calls(read_code(target.cmake), target.name);
-    if (std::ranges::any_of(calls, [](const auto& call) {
+    if (const auto calls = link_calls(read_code(target.cmake), target.name);
+        std::ranges::any_of(calls, [](const auto& call) {
             return !call.empty() && !is_scope(call.front());
         })) {
         return std::format("target_link_libraries({} {})", target.name, item);
@@ -106,7 +108,7 @@ std::expected<void, error::Error> remove_lines(const project::Project& proj, con
 
 const Target* find_target(std::span<const Target> targets, std::string_view name) {
     const auto it = std::ranges::find(targets, name, &Target::name);
-    return it == targets.end() ? nullptr : &*it;
+    return it == targets.end() ? nullptr : std::to_address(it);
 }
 
 std::string join_names(const std::vector<std::string>& names) {
@@ -148,7 +150,7 @@ std::optional<std::string> third_party_item(const project::Project& proj, std::s
 
 // reaches is true when from links to, directly or through other targets.
 bool reaches(std::span<const Target> targets, const Target& from, std::string_view to) {
-    std::vector<const Target*> pending{&from};
+    std::vector pending{&from};
     std::set<std::string, std::less<>> seen;
     while (!pending.empty()) {
         const Target* current = pending.back();
@@ -188,15 +190,14 @@ std::expected<void, error::Error> link_lib(const project::Project& proj,
         return std::unexpected(error::Error(
             target.name == lib.name
                 ? std::format("\"{}\" cannot depend on itself", lib.name)
-                : std::format("\"{0}\" already depends on \"{1}\": linking \"{1}\" to it would "
-                              "make a cycle",
+                : std::format(R"("{0}" already depends on "{1}": linking "{1}" to it would make a cycle)",
                               lib.name, target.name)));
     }
     if (auto linked = write_link(proj, target, lib.name); !linked.has_value()) {
         return linked;
     }
-    const std::filesystem::path dir = lib.cmake.parent_path();
-    if (std::filesystem::exists(dir / (lib.name + ".cppm"))) {
+    if (const std::filesystem::path dir = lib.cmake.parent_path();
+        std::filesystem::exists(dir / (lib.name + ".cppm"))) {
         ui::next(std::format("import {};", scaffold::path_to_module(proj.src().string(), dir.string())));
     } else if (std::filesystem::exists(dir / (lib.name + ".hpp"))) {
         ui::next(std::format("#include \"{}.hpp\"", lib.name));
@@ -221,7 +222,7 @@ std::expected<Target, error::Error> pick_target(std::span<const Target> targets)
         labels.push_back(std::format("{}  ({})", t.name, t.kind));
     }
     return ui::select_one("which target?", labels, labels.front())
-        .and_then([targets](const std::string& picked) {
+        .and_then([targets](std::string_view picked) {
             return require_target(targets, picked.substr(0, picked.find("  (")));
         });
 }
@@ -283,13 +284,9 @@ void make_has_nothing_to_wire() {
     ui::next("a third-party library's linker flags go in CUP_TP_LIBS (third_party/third_party.mk)");
 }
 
-using Pick = std::expected<void, error::Error> (*)(const project::Project&, std::span<const Target>,
-                                                   const Target&);
-using Apply = std::expected<void, error::Error> (*)(const project::Project&, std::string_view,
-                                                    std::string_view);
-
 // run_wiring is what link and unlink share: find the project and the target,
 // then apply to every dependency named, or let pick ask for one.
+template <typename Pick, typename Apply>
 std::expected<void, error::Error> run_wiring(std::span<const std::string> args, Pick pick,
                                              Apply apply) {
     const auto proj = project::find();
@@ -406,9 +403,9 @@ std::expected<void, error::Error> unlink_target(const project::Project& proj,
     }
     if (!std::ranges::contains(items, item)) {
         return std::unexpected(error::Error(
-            std::format("\"{}\" does not link \"{}\". It links: {}", target, dep, join_names(items))));
+            std::format(R"("{}" does not link "{}". It links: {})", target, dep, join_names(items))));
     }
-    const auto lines = own_lines(*from, [&item](const std::string& word) { return word == item; });
+    const auto lines = own_lines(*from, [&item](std::string_view word) { return word == item; });
     if (lines.empty()) {
         return std::unexpected(error::Error(
             std::format("{} links {} along with other libraries in one call — edit it by hand",
