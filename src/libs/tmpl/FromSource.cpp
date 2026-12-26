@@ -58,8 +58,8 @@ std::size_t end_of_line(std::string_view s, std::size_t pos) {
 std::size_t end_of_directive(std::string_view s, std::size_t pos) {
     std::size_t end = end_of_line(s, pos);
     while (end < s.size()) {
-        const std::size_t last = end > pos && s[end - 1] == '\r' ? end - 1 : end;
-        if (last == pos || s[last - 1] != '\\') {
+        if (const std::size_t last = end > pos && s[end - 1] == '\r' ? end - 1 : end;
+            last == pos || s[last - 1] != '\\') {
             break;
         }
         end = end_of_line(s, end + 1);
@@ -164,7 +164,7 @@ Lexed lex(std::string_view s) {
         line_start = false;
         const std::size_t end = end_of_token(s, pos);
         const std::string_view text = s.substr(pos, end - pos);
-        out.tokens.push_back({text, pos, is_ident_start(text.front()) && !text.ends_with('"')});
+        out.tokens.emplace_back(text, pos, is_ident_start(text.front()) && !text.ends_with('"'));
         pos = end;
     }
     return out;
@@ -214,8 +214,7 @@ std::size_t skip_attributes(const std::vector<Token>& tokens, std::size_t i) {
         }
         int depth = 0;
         do {
-            const std::string_view t = text_at(tokens, i);
-            if (t == "[" || t == "(") {
+            if (const std::string_view t = text_at(tokens, i); t == "[" || t == "(") {
                 ++depth;
             } else if (t == "]" || t == ")") {
                 --depth;
@@ -272,6 +271,11 @@ Declarations declarations(const std::vector<Token>& tokens) {
             scopes.push_back(scope_opened_at(tokens, i, std::exchange(pending, {})));
             continue;
         }
+        // A namespace's name is no identifier of its own, even when the
+        // component shares it.
+        if (!pending.empty()) {
+            continue;
+        }
         if (token.text == "}") {
             if (!scopes.empty()) {
                 scopes.pop_back();
@@ -283,11 +287,6 @@ Declarations declarations(const std::vector<Token>& tokens) {
         }
         if (token.text == "namespace") {
             pending = namespace_name(tokens, i);
-            // Its name is no identifier of its own, even when the component
-            // shares it.
-            while (!pending.empty() && text_at(tokens, i + 1) != "{") {
-                ++i;
-            }
             continue;
         }
         const auto named = std::ranges::find_if(scopes, [](const Scope& s) { return !s.name.empty(); });
@@ -296,9 +295,9 @@ Declarations declarations(const std::vector<Token>& tokens) {
         const bool scoped_enum = i > 0 && tokens[i - 1].text == "enum";
         if (const std::string_view type = type_defined_at(tokens, i);
             !type.empty() && !scoped_enum) {
-            out.types.push_back({type, outer});
+            out.types.emplace_back(type, outer);
         }
-        out.idents.push_back({token.text, outer});
+        out.idents.emplace_back(token.text, outer);
         if (text_at(tokens, i + 1) == "(") {
             out.called.push_back(token.text);
         }
@@ -397,7 +396,7 @@ bool own_include(std::string_view line, std::string_view header) {
         return false;
     }
     const std::string_view path = line.substr(open + 1, close - open - 1);
-    return path.substr(path.rfind('/') + 1) == header;
+    return path == header || path.ends_with(std::format("/{}", header));
 }
 
 // include_line returns the #include line at pos, or "" if there is none.
