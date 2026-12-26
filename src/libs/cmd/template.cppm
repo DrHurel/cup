@@ -22,7 +22,8 @@ export namespace cmd {
 [[nodiscard]] std::expected<void, error::Error> template_list();
 
 // template_new copies a built-in template into .cup/templates/<name> so the
-// project can edit it or use it as the base for a new kind.
+// project can edit it or use it as the base for a new kind. With
+// `--from <file>` the kind is made from an existing source file instead.
 [[nodiscard]] std::expected<void, error::Error> template_new(std::span<const std::string> args);
 
 }

@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "TestCompat.hpp"
 
@@ -19,6 +20,7 @@
 #include "TempDir.hpp"
 
 import cmd;
+import error;
 import project;
 import core;
 import tmpl;
@@ -199,6 +201,93 @@ TEST_CASE("template_new declines to overwrite an existing kind unless confirmed"
     REQUIRE(read_whole_file(marker) == "untouched");
 }
 
+namespace {
+
+// template_new_with runs `cup template new <args>` in dir, answering its
+// prompts with keys.
+std::expected<void, error::Error> template_new_with(const TempDir& dir, std::string_view keys,
+                                                    const std::vector<std::string>& args) {
+    const ScopedCwd cwd(dir.path());
+    const ScopedStdin not_a_terminal("");
+    std::istringstream in{std::string(keys)};
+    const ui::ScopedInput scoped(in);
+    return cmd::template_new(args);
+}
+
+}
+
+TEST_CASE("template_new --from makes a kind from a source file without prompting",
+          "[cmd][template][source]") {
+    const TempDir dir;
+    make_project(dir);
+    dir.write("Widget.cppm", "export module demo;\nexport namespace demo {\nclass Widget {};\n}\n");
+
+    const std::vector<std::string> args =
+        GENERATE(std::vector<std::string>{"gadget", "--from", "Widget.cppm"},
+                 std::vector<std::string>{"--from=Widget.cppm", "gadget"});
+    REQUIRE(template_new_with(dir, "", args).has_value());
+
+    REQUIRE(read_whole_file(dir.path() / ".cup/templates/gadget/source.cppm.tmpl") ==
+            "export module {{module}};\nexport namespace {{namespace}} {\nclass {{symbol}} {};\n}\n");
+    const auto kinds = tmpl::kinds(dir.path(), "modules");
+    REQUIRE(std::ranges::find(kinds, "gadget") != kinds.end());
+}
+
+TEST_CASE("template_new --from asks for the kind name and an unclear symbol",
+          "[cmd][template][source]") {
+    const TempDir dir;
+    make_project(dir);
+    dir.write("shapes.cppm", "export module demo;\nstruct Circle {};\nstruct Square {};\n");
+
+    // The file's stem is the default name; "Hexagon" is not in the source.
+    REQUIRE(template_new_with(dir, "\nHexagon\nSquare\n", {"--from", "shapes.cppm"}).has_value());
+    REQUIRE(read_whole_file(dir.path() / ".cup/templates/shapes/source.cppm.tmpl") ==
+            "export module {{module}};\nstruct Circle {};\nstruct {{symbol}} {};\n");
+
+    // End of input at either prompt aborts.
+    REQUIRE_FALSE(template_new_with(dir, "", {"--from", "shapes.cppm"}).has_value());
+    REQUIRE_FALSE(template_new_with(dir, "", {"other", "--from", "shapes.cppm"}).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(dir.path() / ".cup/templates/other"));
+}
+
+TEST_CASE("template_new --from only overwrites an existing kind when confirmed",
+          "[cmd][template][source]") {
+    const TempDir dir;
+    make_project(dir);
+    const std::filesystem::path written = ".cup/templates/gadget/source.cppm.tmpl";
+    dir.write("Widget.cppm", "export module demo;\nclass Widget {};\n");
+    dir.write(written, "untouched");
+    const std::vector<std::string> args{"gadget", "--from", "Widget.cppm"};
+
+    REQUIRE(template_new_with(dir, "n\n", args).has_value());
+    REQUIRE(read_whole_file(dir.path() / written) == "untouched");
+    REQUIRE_FALSE(template_new_with(dir, "", args).has_value());
+    REQUIRE(read_whole_file(dir.path() / written) == "untouched");
+    REQUIRE(template_new_with(dir, "y\n", args).has_value());
+    REQUIRE(read_whole_file(dir.path() / written) != "untouched");
+}
+
+TEST_CASE("template_new rejects bad arguments and creates nothing", "[cmd][template][source]") {
+    const TempDir dir;
+    REQUIRE(project::write_config(dir.path(), Config{.name = "demo", .cpp_standard = 17}).has_value());
+    dir.write("Widget.hpp", "class Widget {};\n");
+
+    const std::vector<std::string> args = GENERATE(
+        std::vector<std::string>{"kind", "--from"}, std::vector<std::string>{"kind", "--from="},
+        std::vector<std::string>{"kind", "--from", "Widget.hpp", "--from"},
+        std::vector<std::string>{"kind", "--form", "Widget.hpp"},
+        std::vector<std::string>{"kind", "extra", "--from", "Widget.hpp"},
+        std::vector<std::string>{"kind", "--from", "missing.hpp"},
+        std::vector<std::string>{"../kind", "--from", "Widget.hpp"},
+        std::vector<std::string>{" ", "--from", "Widget.hpp"},
+        std::vector<std::string>{"app", "--from", "Widget.hpp"},
+        // Built in as a .h/.cpp pair, which would hide source.hpp.tmpl.
+        std::vector<std::string>{"class", "--from", "Widget.hpp"});
+    CAPTURE(args);
+    REQUIRE_FALSE(template_new_with(dir, "", args).has_value());
+    REQUIRE_FALSE(std::filesystem::exists(dir.path() / ".cup"));
+}
+
 TEST_CASE("run_template dispatches list/new and rejects an unknown subcommand",
           "[cmd][template]") {
     const TempDir dir;
@@ -249,6 +338,8 @@ TEST_CASE("bash/zsh/fish completions carry the dynamic command, category, and mo
     REQUIRE(fish.find("complete -c cup -f") != std::string::npos);
     REQUIRE(fish.find("__fish_seen_subcommand_from add") != std::string::npos);
     REQUIRE(bash.find("init) COMPREPLY=( $(compgen -W \"--std --build-tool\"") != std::string::npos);
+    REQUIRE(bash.find("template) COMPREPLY=( $(compgen -W \"list new --from\"") !=
+            std::string::npos);
     REQUIRE(zsh.find("init) compadd -- --std --build-tool;;") != std::string::npos);
     REQUIRE(fish.find("__fish_seen_subcommand_from init' -a '--std --build-tool'") !=
             std::string::npos);

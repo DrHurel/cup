@@ -48,6 +48,17 @@ TEST_CASE("render resolves a placeholder nested inside a variable's value", "[re
     REQUIRE(*got == "hi cup");
 }
 
+TEST_CASE("render expands {{open_braces}} to literal braces", "[render]") {
+    const TempDir root;
+    write_template(root, "class", "source.h.tmpl",
+                   "std::array<{{Name}}, 2> a{{open_braces}}1, 2}};");
+
+    const auto got =
+        scaffold::render(root, "headers", "class", "source.h.tmpl", {{"Name", "int"}});
+    REQUIRE(got.has_value());
+    REQUIRE(*got == "std::array<int, 2> a{{1, 2}};");
+}
+
 TEST_CASE("render reports every unresolved placeholder, deduplicated", "[render]") {
     const TempDir root;
     write_template(root, "class", "source.h.tmpl", "{{Name}} {{Missing}} {{Missing}}");
