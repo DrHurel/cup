@@ -24,14 +24,11 @@ name: C++ CI
 #
 #   coverage ──────────────────────────────┬──> sonarcloud ──> deploy-pages (main push only)
 #   architecture (*) ──────────────────────────────────────> deploy-pages (main push only)
-#   build-debug ──┬──> unit-test-debug      │
-#                 ├──> functional-test-debug│
+#   build-debug ──┬──> tests-debug          │
 #                 └──> sanitizers-asan / sanitizers-tsan (*)
-#   build-release ┬──> unit-test-release    │
-#         (*)     └──> functional-test-release ──> release-main (main push only)
+#   build-release (*) ──> tests-release ───────> release-main (main push only)
 #   build-deb (*) ──────────────────────────> release-main (main push only)
-#   build-canary ─┬──> unit-test-canary (*, non-blocking)
-#         (*)     └──> functional-test-canary (*, non-blocking)
+#   build-canary (*) ───> tests-canary (*, non-blocking)
 #   build-windows (*, non-blocking)
 #   build-fedora (main push only, non-blocking)
 #   build-debian (main push only, non-blocking)
@@ -47,10 +44,10 @@ name: C++ CI
 #
 # build-release *is* the musl-static release artifact (build-static.yml),
 # not a separate glibc verification build: cup's real Release output gets
-# the exact same unit-test/functional-test coverage Debug does, and
+# the exact same test coverage Debug does, and
 # release.yml (the tag-triggered publisher) and release-main both consume
-# this same job's output rather than a redundant fourth build. Its test jobs
-# run in the alpine image build-release did, like every test job runs in its
+# this same job's output rather than a redundant fourth build. Its test job
+# runs in the alpine image build-release did, like every test job runs in its
 # build's image.
 #
 # (*) gated on the PR not being a draft — draft PRs only run build-debug and
@@ -131,22 +128,10 @@ jobs:
       contents: read
       packages: read
 
-  unit-test-debug:
+  tests-debug:
     needs: [images, build-debug]
     if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-unit-test.yml
-    with:
-      image: ${{ needs.images.outputs.gcc15 }}
-      mode: Debug
-      artifact-name: ${{ needs.build-debug.outputs.artifact-name }}
-    permissions:
-      contents: read
-      packages: read
-
-  functional-test-debug:
-    needs: [images, build-debug]
-    if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-functional-test.yml
+    uses: ./.github/workflows/job-tests.yml
     with:
       image: ${{ needs.images.outputs.gcc15 }}
       mode: Debug
@@ -194,22 +179,10 @@ jobs:
       contents: read
       packages: read
 
-  unit-test-release:
+  tests-release:
     needs: [images, build-release]
     if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-unit-test.yml
-    with:
-      image: ${{ needs.images.outputs.alpine }}
-      mode: Release
-      artifact-name: ${{ needs.build-release.outputs.artifact-name }}
-    permissions:
-      contents: read
-      packages: read
-
-  functional-test-release:
-    needs: [images, build-release]
-    if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-functional-test.yml
+    uses: ./.github/workflows/job-tests.yml
     with:
       image: ${{ needs.images.outputs.alpine }}
       mode: Release
@@ -222,7 +195,7 @@ jobs:
   # binary: apt-installable for anyone who'd rather have Debian/Ubuntu
   # manage and remove it the normal way. See job-build-deb.yml for why it
   # links libstdc++/libgcc statically -- the same GLIBCXX version gap
-  # unit-test-canary hit, just for package Depends: this time instead of a
+  # tests-canary hit, just for package Depends: this time instead of a
   # missing runtime .so.
   build-deb:
     needs: images
@@ -234,8 +207,8 @@ jobs:
       contents: read
       packages: read
 
-  # Early warning against a newer GCC: the exact same build -> parallel
-  # unit-test/functional-test shape as Debug/Release, just gcc-16 and
+  # Early warning against a newer GCC: the exact same build -> tests
+  # shape as Debug/Release, just gcc-16 and
   # continue-on-error: true instead of a bespoke combined job. Non-blocking
   # on purpose: this exists to tell us something, not to gate.
   build-canary:
@@ -251,23 +224,10 @@ jobs:
       contents: read
       packages: read
 
-  unit-test-canary:
+  tests-canary:
     needs: [images, build-canary]
     if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-unit-test.yml
-    with:
-      image: ${{ needs.images.outputs.gcc16 }}
-      mode: Debug
-      artifact-name: ${{ needs.build-canary.outputs.artifact-name }}
-      continue-on-error: true
-    permissions:
-      contents: read
-      packages: read
-
-  functional-test-canary:
-    needs: [images, build-canary]
-    if: ${{ !github.event.pull_request.draft }}
-    uses: ./.github/workflows/job-functional-test.yml
+    uses: ./.github/workflows/job-tests.yml
     with:
       image: ${{ needs.images.outputs.gcc16 }}
       mode: Debug
@@ -317,7 +277,9 @@ jobs:
 
   sonarcloud:
     needs: [images, coverage]
-    if: ${{ !github.event.pull_request.draft }}
+    # Not on a manual run of a branch: SonarCloud's free plan only analyses
+    # main and pull requests, so the scan would always fail there.
+    if: ${{ !github.event.pull_request.draft && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
     uses: ./.github/workflows/job-sonarcloud.yml
     with:
       image: ${{ needs.images.outputs.gcc15 }}
@@ -351,10 +313,10 @@ jobs:
   # downloadable bundle for the latest main build — not a GitHub Release
   # (that stays reserved for version tags; see release.yml, which consumes
   # the same build-release/build-deb outputs independently on its own
-  # tag-triggered pipeline). Waits on the test jobs too, not just the
+  # tag-triggered pipeline). Waits on the test job too, not just the
   # builds, so main only ever offers artifacts that actually passed suite.
   release-main:
-    needs: [build-release, unit-test-release, functional-test-release, build-deb]
+    needs: [build-release, tests-release, build-deb]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/job-release-main.yml
     with:

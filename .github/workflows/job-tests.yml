@@ -1,10 +1,16 @@
-name: Unit tests
+name: Tests
 
-# Reusable: downloads a build/<mode> tree (job-build.yml or build-static.yml)
-# and runs every ctest entry *except* the functional_* bats suites (see
-# job-functional-test.yml) -- the self-contained Catch2 executables. Kept
-# split from functional so a bats-only failure doesn't hide among -- or block
-# re-running -- the much larger/faster Catch2 set.
+# Reusable: downloads a build/<mode> tree (from job-build.yml or
+# build-static.yml) and runs every ctest entry against it: the Catch2 suites
+# and the functional_* bats suites (src/tests/functional/*.bats), which drive
+# the real compiled `cup` binary as a subprocess. One job for both: the Catch2
+# suites take two seconds, far less than a second job's setup.
+#
+# Several bats scenarios have `cup` itself orchestrate a *real* nested
+# cmake+ninja(+bats) build of a scratch fixture project (see build_run.bats/
+# modules_build_run.bats/make_build_run.bats), so this job needs the full
+# toolchain -- which `image` already carries, CC/CXX included, so those nested
+# configures pick the image's GCC rather than a system default.
 #
 # Runs in `image`, the same job-ci-images.yml image the build job used: a
 # `container:` job mounts the workspace at /__w/..., and every absolute path
@@ -36,7 +42,7 @@ on:
 
 jobs:
   test:
-    name: unit tests (${{ inputs.mode }})
+    name: tests (${{ inputs.mode }})
     runs-on: ubuntu-24.04
     container:
       image: ${{ inputs.image }}
@@ -62,18 +68,19 @@ jobs:
           name: ${{ inputs.artifact-name }}
           path: build/${{ inputs.mode }}
 
-      # actions/download-artifact does not restore the executable bit on its
-      # own; every test binary and the cup app itself need it back.
+      # actions/download-artifact does not restore the executable bit; every
+      # test binary and the cup app itself need it back.
       #
-      # cmd_test.cpp has a scenario that chmod's a directory to 0000 to
+      # cmd_test.cpp and build_run.bats each have a scenario that chmod's a directory to 0000 to
       # simulate a permission-denied error and expects the resulting cup
       # operation to fail -- root bypasses permission checks entirely, and a
       # `container:` job runs as root. The image carries an ordinary `runner`
-      # user; hand it the workspace and run the suites as that user.
+      # user; hand it the workspace and run the suites as that user (su keeps
+      # the image's CC/CXX/CMAKE_GENERATOR).
       - name: Prepare the workspace for the non-root user
         run: |
           chmod -R +x build/${{ inputs.mode }}/bin
           chown -R runner:runner "$GITHUB_WORKSPACE"
 
-      - name: Run unit tests
-        run: su runner -c "ctest --test-dir build/${{ inputs.mode }} -E '^functional_' --output-on-failure"
+      - name: Run tests
+        run: su runner -c "ctest --test-dir build/${{ inputs.mode }} -j$(nproc) --output-on-failure"

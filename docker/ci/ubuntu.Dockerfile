@@ -14,7 +14,8 @@ ARG GCC_VERSION=15
 # What each package is for:
 #   g++-N ninja-build cmake libcurl4-openssl-dev  build cup
 #   bats make git                                  functional suites (git init, Make backend)
-#   lcov gcovr                                     job-coverage.yml / job-sonarcloud.yml
+#   gcovr                                          job-sonarcloud.yml
+#   ccache                                         third-party objects, in every build job
 #   graphviz python3                               job-architecture.yml
 #   dpkg-dev file                                  job-build-deb.yml (cpack's dpkg-shlibdeps)
 #   curl unzip gnupg                               SonarCloud scanner download (the scan
@@ -27,7 +28,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         g++-${GCC_VERSION} ninja-build cmake libcurl4-openssl-dev \
         bats make git ca-certificates \
-        lcov gcovr \
+        gcovr ccache \
         graphviz python3 \
         dpkg-dev file \
         curl unzip gnupg \

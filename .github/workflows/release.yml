@@ -83,6 +83,7 @@ jobs:
     uses: ./.github/workflows/build-static.yml
     with:
       image: ${{ needs.images.outputs.alpine }}
+      use-cache: false
     permissions:
       contents: read
       packages: read
@@ -92,6 +93,7 @@ jobs:
     uses: ./.github/workflows/job-build-deb.yml
     with:
       image: ${{ needs.images.outputs.gcc15 }}
+      use-cache: false
     permissions:
       contents: read
       packages: read

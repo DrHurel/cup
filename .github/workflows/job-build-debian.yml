@@ -81,4 +81,4 @@ jobs:
         run: su runner -c 'cmake --build build/Debug'
 
       - name: Test
-        run: su runner -c 'ctest --test-dir build/Debug --output-on-failure'
+        run: su runner -c 'ctest --test-dir build/Debug -j$(nproc) --output-on-failure'

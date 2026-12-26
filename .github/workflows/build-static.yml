@@ -21,6 +21,11 @@ on:
         description: 'CI image to build in (the job-ci-images.yml alpine output)'
         required: true
         type: string
+      use-cache:
+        description: 'Reuse cached third-party objects (off for published releases, built entirely from source)'
+        required: false
+        type: boolean
+        default: true
     outputs:
       artifact-name:
         description: Name of the uploaded build-tree artifact
@@ -47,6 +52,7 @@ jobs:
       # `workflow_call`-triggered workflow, so this has to be set here too
       # rather than inherited from cpp.yml.
       CMAKE_GENERATOR: Ninja
+      CCACHE_DIR: /tmp/ccache
 
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +71,25 @@ jobs:
           # Must be >= 1.11, or module scanning is unavailable.
           ninja --version
 
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        if: ${{ inputs.use-cache }}
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ inputs.image }}-Release-static-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt') }}
+          restore-keys: ccache-${{ inputs.image }}-Release-static-
+
       - name: Configure (Release, static)
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           # CURL_USE_STATIC_LIBS switches third_party/CMakeLists.txt onto
           # pkg-config's STATIC mode for libcurl (see the comment there) — plain
@@ -79,7 +103,7 @@ jobs:
           # The image's bats matters even though this job never runs it: find_program(BATS_EXECUTABLE bats)
           # in functional/CMakeLists.txt runs at *this* configure step, and
           # the functional_* ctest entries are only registered when it
-          # succeeds -- job-unit-test.yml/job-functional-test.yml's Release
+          # succeeds -- job-tests.yml's Release
           # variant (same image, matching this job's mount path)
           # need them present in the artifact they download.
           cmake -B build/Release -G Ninja \
@@ -91,6 +115,9 @@ jobs:
 
       - name: Build
         run: cmake --build build/Release
+
+      - name: ccache statistics
+        run: ccache --show-stats
 
       # Checked via `file`, not `ldd`: musl/Alpine's toolchain defaults to
       # static-*pie* (position-independent) executables, and a PIE binary
@@ -110,18 +137,18 @@ jobs:
           ./build/Release/bin/cup --help
           ./build/Release/bin/cup --version | grep -q "cup .* (${GITHUB_SHA::7})"
 
-      # The full tree, not just the binary: job-unit-test.yml/job-functional-
-      # test.yml's Release variant run ctest against this build (see cpp.yml),
-      # so they need every test binary and CTestTestfile.cmake too, not only
-      # `cup` -- which is all release-main (cpp.yml) and release.yml
-      # (tag-triggered publishing) want, picked out at dist/bin/cup after
-      # downloading this same artifact.
+      # Not just the binary: job-tests.yml's Release variant runs ctest against
+      # this build (see cpp.yml), so it needs the test binaries and the
+      # generated test lists too. release-main (cpp.yml) and release.yml
+      # (tag-triggered publishing) only want `cup`, picked out at dist/bin/cup
+      # after downloading this same artifact.
       - name: Upload build tree
         uses: actions/upload-artifact@v4
         with:
           name: cup-musl-static
           path: |
-            build/Release
+            build/Release/bin
+            build/Release/**/CTestTestfile.cmake
             !build/Release/_deps
           include-hidden-files: true
           retention-days: 1

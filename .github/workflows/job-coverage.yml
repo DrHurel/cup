@@ -1,19 +1,18 @@
 name: Coverage
 
 # Reusable: the one job that builds Coverage mode and runs every test
-# (unit + functional) against it in a single pass, then collects lcov data.
-# Unlike the Debug/Release split (job-build.yml + job-unit-test.yml /
-# job-functional-test.yml), this stays one job on purpose -- coverage
-# collection wants the exact build that ran the tests, and splitting it
-# across jobs would mean re-downloading and re-linking just to run lcov.
+# (unit + functional) against it in a single pass.
+# Unlike the Debug/Release split (job-build.yml + job-tests.yml),
+# this stays one job on purpose -- the report needs the exact build that ran
+# the tests.
 #
-# Also uploads the built tree (minus _deps) so job-sonarcloud.yml can run
-# gcovr straight against it instead of configuring/building/testing a third
+# Uploads the coverage data so job-sonarcloud.yml can run gcovr straight
+# against it instead of configuring/building/testing a third
 # time -- in the same image, since the tree's .gcno notes and
 # compile_commands.json name /__w/... paths and /usr/bin/g++-15.
 #
 # Runs in `image` (docker/ci/ubuntu.Dockerfile at GCC 15, from
-# job-ci-images.yml), which already carries g++-15, lcov, bats and the rest,
+# job-ci-images.yml), which already carries g++-15, bats and the rest,
 # and sets CC/CXX image-wide -- so the nested cmake configures several
 # functional_* bats suites run through the just-built `cup` pick GCC 15 too.
 
@@ -29,6 +28,7 @@ env:
   # Named modules require Ninja: CMake's Makefile generator does not implement
   # the dyndep scanning protocol modules need, and never will.
   CMAKE_GENERATOR: Ninja
+  CCACHE_DIR: /tmp/ccache
 
 jobs:
   coverage:
@@ -70,7 +70,7 @@ jobs:
       # Keyed on the compiler too, not just third_party/CMakeLists.txt: _deps
       # holds compiled .gcno/.gcda coverage artifacts, and restoring a cache
       # built by a different GCC (e.g. across the GCC 14 -> 15 floor bump)
-      # mixes gcov note/data format versions — geninfo then fails with
+      # mixes gcov note/data format versions — gcov then fails with
       # "stamp mismatch with notes file" / "version 'B42*', prefer 'B52*'"
       # instead of silently reusing a compatible cache. The restore-keys
       # prefix carries the same suffix, or a floor bump would still fall back
@@ -85,13 +85,33 @@ jobs:
           key: deps-${{ inputs.image }}-Coverage-${{ hashFiles('third_party/CMakeLists.txt') }}
           restore-keys: deps-${{ inputs.image }}-Coverage-
 
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ inputs.image }}-Coverage-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt') }}
+          restore-keys: ccache-${{ inputs.image }}-Coverage-
+
       # Coverage is a first-class build mode in a cup project, so the gcov run is
       # the same build the tests run against — no second configure.
       - name: Configure (Coverage)
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: cmake -B build/Coverage -DCMAKE_BUILD_TYPE=Coverage
 
       - name: Build
         run: cmake --build build/Coverage
+
+      - name: ccache statistics
+        run: ccache --show-stats
 
       # No --no-tests=ignore: Phase 2 landed the ui, tmpl and project suites, so a
       # run that discovers no tests means the wiring broke and must fail loudly.
@@ -103,44 +123,11 @@ jobs:
       - name: Test
         run: |
           chown -R runner:runner "$GITHUB_WORKSPACE"
-          su runner -c "ctest --test-dir build/Coverage --output-on-failure"
+          su runner -c "ctest --test-dir build/Coverage -j$(nproc) --output-on-failure"
 
-      - name: Collect coverage
-        run: |
-          # `source` is not optional: some .gcda name Catch2 headers by a path that
-          # does not resolve in the build tree (build/Coverage/src/catch2/reporters/
-          # catch_reporter_sonarqube.hpp), and geninfo treats an unopenable source as a
-          # hard error. Excluding _deps at capture also skips ~100 Catch2 objects that
-          # the --remove below would drop anyway.
-          #
-          # `negative` and `inconsistent` cover the same class of GCC 15 +
-          # named-modules gcov note-file quirk as gcovr's --gcov-ignore-errors
-          # all in job-sonarcloud.yml: heavily-instantiated STL headers
-          # (<charconv>, <unicode.h>, ...), pulled in from dozens of
-          # translation units, occasionally produce a negative merged count or
-          # a hit/not-hit mismatch that lcov 2.x's stricter consistency checks
-          # now treat as fatal by default where lcov 1.x only warned.
-          lcov --capture --directory build/Coverage --output-file coverage.info \
-               --gcov-tool gcov-15 --exclude '*/_deps/*' \
-               --ignore-errors empty,mismatch,source,negative,inconsistent
-          # Third-party and generated sources are not ours to cover.
-          lcov --remove coverage.info \
-               '/usr/*' '*/build/*/_deps/*' '*/build/*/generated/*' \
-               --output-file coverage.info --ignore-errors empty,unused,inconsistent
-          lcov --list coverage.info --ignore-errors inconsistent
-
-      - name: Upload coverage
-        uses: actions/upload-artifact@v4
-        with:
-          name: cpp-coverage
-          path: |
-            coverage.info
-            build/Coverage/compile_commands.json
-
-      # _deps is excluded for the same reason job-build.yml excludes it from
-      # the Debug/Release uploads: gcovr's own --gcov-exclude/--exclude flags
-      # (job-sonarcloud.yml) already skip it by path, so shipping it in the
-      # artifact would only cost transfer time.
+      # What gcovr (.gcno, .gcda) and the scanner (compile_commands.json,
+      # generated headers) read. Objects, archives, module BMIs, binaries and
+      # _deps are over 90% of the tree and neither opens them.
       - name: Upload build tree for SonarCloud
         uses: actions/upload-artifact@v4
         with:
@@ -148,5 +135,9 @@ jobs:
           path: |
             build/Coverage
             !build/Coverage/_deps
+            !build/Coverage/bin
+            !build/Coverage/**/*.o
+            !build/Coverage/**/*.a
+            !build/Coverage/**/*.gcm
           include-hidden-files: true
           retention-days: 1

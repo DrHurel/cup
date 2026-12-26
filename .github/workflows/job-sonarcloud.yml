@@ -55,9 +55,6 @@ jobs:
           name: build-Coverage
           path: build/Coverage
 
-      - name: Restore executable permissions
-        run: chmod -R +x build/Coverage/bin
-
       # Run from the repository root on purpose: --root decides the paths written
       # into the report, and Sonar keys C++ files as src/... — matching --root .
       # here. Rooting this anywhere else would emit a different prefix and match

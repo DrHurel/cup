@@ -13,7 +13,7 @@ name: Build .deb package
 # dpkg-shlibdeps -- see the CMakeLists.txt comment on
 # CPACK_DEBIAN_PACKAGE_SHLIBDEPS), but g++-15 from the ubuntu-toolchain-r
 # PPA links against a newer libstdc++6 than stock Debian/Ubuntu ship (the
-# same GLIBCXX_3.4.35 version gap job-unit-test.yml's canary variant hit).
+# same GLIBCXX_3.4.35 version gap job-tests.yml's canary variant hit).
 # Statically linking just libstdc++/libgcc avoids the package depending on
 # a PPA-only runtime version real users don't have, without the DNS/NSS
 # resolver problem README's musl explanation describes -- that only bites a
@@ -30,6 +30,11 @@ on:
         description: 'CI image to build in (the job-ci-images.yml gcc15 output)'
         required: true
         type: string
+      use-cache:
+        description: 'Reuse cached third-party objects (off for published releases, built entirely from source)'
+        required: false
+        type: boolean
+        default: true
     outputs:
       artifact-name:
         description: Name of the uploaded .deb artifact
@@ -37,6 +42,7 @@ on:
 
 env:
   CMAKE_GENERATOR: Ninja
+  CCACHE_DIR: /tmp/ccache
 
 jobs:
   build:
@@ -65,8 +71,26 @@ jobs:
           # checkout token persisted in .git/config.
           persist-credentials: false
 
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        if: ${{ inputs.use-cache }}
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ inputs.image }}-Release-deb-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt') }}
+          restore-keys: ccache-${{ inputs.image }}-Release-deb-
+
       # CC/CXX (gcc-15/g++-15) come from the image.
       - name: Configure (Release, packaged)
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           # CMAKE_INSTALL_PREFIX=/usr, not CMake's default /usr/local: a
           # .deb is expected to land its binary at /usr/bin, the same
@@ -74,14 +98,21 @@ jobs:
           #
           # CUP_BUILD_SHA: see build-static.yml -- pins the commit
           # `cup --version` reports to the one this workflow runs for.
+          #
+          # CMAKE_SKIP_INSTALL_ALL_DEPENDENCY: cpack would otherwise build every
+          # target first, the test suites included.
           cmake -B build/Release \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_SKIP_INSTALL_ALL_DEPENDENCY=ON \
             -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
             -DCUP_BUILD_SHA="${GITHUB_SHA::7}"
 
       - name: Build
-        run: cmake --build build/Release
+        run: cmake --build build/Release --target cup
+
+      - name: ccache statistics
+        run: ccache --show-stats
 
       - name: Package (cpack -G DEB)
         run: cd build/Release && cpack -G DEB
