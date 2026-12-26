@@ -23,15 +23,16 @@ setup() {
     cd "$PROJECT_DIR"
 }
 
-# Compiles into a data race whatever the scheduling: neither thread
-# synchronises with the other.
+# A data race: neither thread synchronises with the other.
+# volatile keeps the 1000 accesses: folded into one per thread,
+# ThreadSanitizer misses the race when both happen at the same instant.
 write_racy_test() {
     cat > "$1" <<'CPP'
 #include <thread>
-int counter = 0;
+volatile int counter = 0;
 int main() {
-    std::thread other([] { for (int i = 0; i < 1000; ++i) ++counter; });
-    for (int i = 0; i < 1000; ++i) ++counter;
+    std::thread other([] { for (int i = 0; i < 1000; ++i) counter = counter + 1; });
+    for (int i = 0; i < 1000; ++i) counter = counter + 1;
     other.join();
 }
 CPP
