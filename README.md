@@ -165,6 +165,8 @@ the CMakeLists under `src/tests/`); every other Catch2 suite runs there, with
   (default `~/.local/bin`) as `cup`
 - `./devtools/clean.sh` — remove `build/`
 - `./devtools/docker-build.sh` — build the `cup-dev` utility image
+- `./devtools/architecture.py` — generate the architecture page CI publishes
+  (needs Graphviz)
 
 ## Docker build images
 
@@ -336,6 +338,11 @@ still checks out on Windows.
 primary module interface under `src/libs/*` (every library sits directly in
 `src/libs`, never in a subfolder); arrows point from a module to the modules it
 imports. Each one also exports a `Library` class declaring those dependencies.
+
+CI also generates this diagram from the code when it changes on `main`, with the
+third-party dependencies and each module's partitions and files: see the
+[architecture page](https://drhurel.github.io/cup/architecture/), published next
+to the [coverage report](https://drhurel.github.io/cup/).
 
 ```mermaid
 graph TD
