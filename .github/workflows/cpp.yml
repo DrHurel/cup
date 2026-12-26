@@ -23,6 +23,7 @@ name: C++ CI
 # The graph (every Linux job also needs `images`):
 #
 #   coverage ──────────────────────────────┬──> sonarcloud ──> deploy-pages (main push only)
+#   architecture (*) ──────────────────────────────────────> deploy-pages (main push only)
 #   build-debug ──┬──> unit-test-debug      │
 #                 ├──> functional-test-debug│
 #                 └──> sanitizers-asan / sanitizers-tsan (*)
@@ -71,6 +72,7 @@ on:
       - '.github/workflows/job-*.yml'
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
+      - 'devtools/architecture.py'
   pull_request:
     # ready_for_review is not a default type: without it, the jobs gated on
     # the draft flag stay skipped until the next push.
@@ -86,6 +88,7 @@ on:
       - '.github/workflows/job-*.yml'
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
+      - 'devtools/architecture.py'
   workflow_dispatch:
 
 concurrency:
@@ -323,9 +326,21 @@ jobs:
       packages: read
     secrets: inherit
 
+  # The architecture page published next to the coverage report. On PRs too,
+  # so a change that breaks its generation fails here and not on main.
+  architecture:
+    needs: images
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/job-architecture.yml
+    with:
+      image: ${{ needs.images.outputs.gcc15 }}
+    permissions:
+      contents: read
+      packages: read
+
   # --- main-push only, regardless of draft (drafts don't merge to main) --
   deploy-pages:
-    needs: sonarcloud
+    needs: [sonarcloud, architecture]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/job-deploy-pages.yml
     permissions:

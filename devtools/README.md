@@ -14,6 +14,9 @@ Helper scripts for building, testing, and packaging the `cup` CLI.
   (default `~/.local/bin`) as `cup`, so the installed binary always reflects
   the latest local build
 - `./devtools/docker-build.sh [tag]` — build the utility dev image (default tag `cup-dev`) from `docker/Dockerfile`
+- `python3 devtools/architecture.py <targets.dot> <output-dir>` — generate the
+  architecture page CI publishes, from the sources' module imports and the
+  target graph `cmake --graphviz=<targets.dot>` writes; needs Graphviz
 
 ## Docker utility image
 

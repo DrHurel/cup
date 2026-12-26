@@ -1,0 +1,55 @@
+name: Architecture page
+
+# Reusable: generates the architecture page (devtools/architecture.py) that
+# job-deploy-pages.yml publishes next to the coverage report. The page comes
+# from the sources' module/import declarations and from CMake's own target
+# graph, so nothing in it is maintained by hand.
+#
+# Configures only, never builds: --graphviz writes the target graph at
+# generate time. Runs on PRs too, where the page is not published but can be
+# downloaded from the run's `architecture` artifact.
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: 'CI image to run in (the job-ci-images.yml gcc15 output)'
+        required: true
+        type: string
+
+jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    container:
+      image: ${{ inputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    permissions:
+      contents: read
+      packages: read
+
+    # A `container:` job's run steps default to sh, not bash.
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Export CMake's target graph
+        run: cmake -B build/architecture --graphviz=build/architecture/targets.dot
+
+      - name: Generate the page
+        run: |
+          python3 devtools/architecture.py build/architecture/targets.dot site/architecture \
+            --repository-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision "$GITHUB_SHA"
+
+      - name: Upload the page
+        uses: actions/upload-artifact@v4
+        with:
+          name: architecture
+          path: site/architecture
