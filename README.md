@@ -238,6 +238,16 @@ cup run Asan app    # an app works too
 They are separate modes because ThreadSanitizer cannot be combined with
 AddressSanitizer.
 
+`cup new` also writes `.github/workflows/sanitizers.yml`, a GitHub Actions
+workflow that runs the tests in both modes on every pull request and on pushes
+to `main` or `master`. It needs no cup on the runner: it calls CMake or Make
+directly with cup's flags, using GCC 15 (or the `[compiler]` GCC floor if that is
+newer) and the project's apt dependencies. The file is yours to edit or delete;
+cup never rewrites it. `cup init` only adds it when it creates the project's
+build file. A project that opts into `import std;` has to add
+`-DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD=<value>` to its `cmake -B` line, for the
+CMake on the runner.
+
 - **Existing projects need no change.** cup passes the flags itself, so the
   modes also work in projects created before they existed or adopted with
   `cup init`. Build through `cup`: a bare `cmake -DCMAKE_BUILD_TYPE=Asan` or
@@ -304,6 +314,7 @@ myproj/
   src/apps/<name>/         executables (one file per app dir)
   src/libs/<name>/         libraries — C++ modules or classic headers per standard
   src/tests/               ctest executables
+  .github/workflows/       CI running the tests under Asan and Tsan (sanitizers.yml)
   third_party/             dependencies (created by cup register)
   .cup/templates/<kind>/   optional project-local template overrides / additions
 ```

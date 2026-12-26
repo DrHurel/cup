@@ -267,6 +267,10 @@ TEST_CASE("run_new (cmake, c++23) scaffolds a full project", "[cmd][new][end-to-
     REQUIRE(image != nullptr);
     REQUIRE(image->base == "debian:latest");
     REQUIRE(file_contains(proj.root / "docker" / "demo" / "Dockerfile", "FROM debian:latest"));
+    const auto workflow = proj.root / ".github" / "workflows" / "sanitizers.yml";
+    REQUIRE(file_contains(workflow, "ctest --test-dir"));
+    REQUIRE(file_contains(workflow, "flags: " + cmd::sanitizer_flags(proj.config, "Asan") + "\n"));
+    REQUIRE(file_contains(workflow, "flags: " + cmd::sanitizer_flags(proj.config, "Tsan") + "\n"));
 }
 
 TEST_CASE("run_new (make, c++17) scaffolds a Makefile project with no CMakeLists anywhere",
@@ -282,6 +286,10 @@ TEST_CASE("run_new (make, c++17) scaffolds a Makefile project with no CMakeLists
     REQUIRE_FALSE(std::filesystem::exists(proj.root / "CMakeLists.txt"));
     REQUIRE_FALSE(std::filesystem::exists(proj.root / "src" / "apps" / "CMakeLists.txt"));
     REQUIRE(std::filesystem::is_directory(proj.root / "src" / "libs"));
+    const auto workflow = proj.root / ".github" / "workflows" / "sanitizers.yml";
+    REQUIRE(file_contains(workflow, "make MODE="));
+    REQUIRE(file_contains(workflow, "flags: " + cmd::sanitizer_flags(proj.config, "Asan") + "\n"));
+    REQUIRE(file_contains(workflow, "flags: " + cmd::sanitizer_flags(proj.config, "Tsan") + "\n"));
 }
 
 TEST_CASE("run_new survives a failing git init", "[cmd][new]") {
@@ -761,6 +769,38 @@ TEST_CASE("scaffold_project_tree merges into an existing .gitignore instead of p
     const std::string merged{std::istreambuf_iterator<char>(gi), std::istreambuf_iterator<char>()};
     REQUIRE(merged.starts_with("# stale\n"));
     REQUIRE(merged.find("/build/\n") != std::string::npos);
+}
+
+TEST_CASE("scaffolding reports a sanitizers workflow it cannot write", "[cmd][new]") {
+    for (const std::string tool : {"cmake", "make"}) {
+        const TempDir dir;
+        const Project proj{dir.path(),
+                           Config{.name = "demo", .cpp_standard = 17, .build_tool = tool}};
+        // A file where the workflow's directory has to go.
+        std::ofstream(proj.root / ".github") << "in the way\n";
+
+        const auto result = cmd::scaffold_project_tree(proj, 17, 0, 0);
+        REQUIRE_FALSE(result.has_value());
+        REQUIRE(result.error().message().find(".github") != std::string::npos);
+    }
+}
+
+TEST_CASE("scaffolding reports a broken project-local sanitizers template", "[cmd][new]") {
+    const TempDir dir;
+    const Project proj{dir.path(),
+                       Config{.name = "demo", .cpp_standard = 17, .build_tool = "make"}};
+    const auto overrides = proj.root / ".cup" / "templates" / "project";
+    std::filesystem::create_directories(overrides);
+    std::ofstream(overrides / "sanitizers.yml.tmpl") << "name: {{unknown}}\n";
+
+    const auto result = cmd::scaffold_project_tree(proj, 17, 0, 0);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error().message().find("{{unknown}}") != std::string::npos);
+    REQUIRE_FALSE(std::filesystem::exists(proj.root / ".github"));
+}
+
+TEST_CASE("sanitizer_flags is empty for a mode without a sanitizer", "[cmd][new]") {
+    REQUIRE(cmd::sanitizer_flags(Config{.name = "demo", .cpp_standard = 17}, "Debug").empty());
 }
 
 TEST_CASE("scaffold_make_tree reports a write failure when the Makefile exists and the "

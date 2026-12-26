@@ -38,6 +38,34 @@ std::string lowered(std::string_view s) {
     return out;
 }
 
+// The sanitizers workflow's build step, per build tool: what `cup test <mode>`
+// runs, spelled out because a CI runner has no cup. $MODE and $FLAGS are set by
+// the workflow. Continuation lines carry the template's indentation.
+constexpr std::string_view kCMakeBuildAndTest =
+    R"(cmake -B "build/$MODE" -G Ninja -DCMAKE_BUILD_TYPE="$MODE" \
+            -DCMAKE_C_FLAGS_${MODE^^}="$FLAGS" -DCMAKE_CXX_FLAGS_${MODE^^}="$FLAGS"
+          cmake --build "build/$MODE"
+          ctest --test-dir "build/$MODE" --output-on-failure)";
+constexpr std::string_view kMakeBuildAndTest =
+    R"(make MODE="$MODE" CXXFLAGS_$MODE="$FLAGS" test)";
+
+// scaffold_sanitizers_workflow gives a fresh project a GitHub Actions workflow
+// that runs its tests under Asan and Tsan. A file already there (`cup init` in
+// a directory that has its own) is kept.
+std::expected<void, error::Error> scaffold_sanitizers_workflow(const project::Project& proj) {
+    const std::map<std::string, std::string, std::less<>> vars{
+        {"asan_flags", sanitizer_flags(proj.config, "Asan")},
+        {"tsan_flags", sanitizer_flags(proj.config, "Tsan")},
+        {"build_and_test", std::string(proj.uses_make() ? kMakeBuildAndTest : kCMakeBuildAndTest)},
+    };
+    auto workflow = scaffold::render(proj.root, "github", "project", "sanitizers.yml.tmpl", vars);
+    if (!workflow.has_value()) {
+        return std::unexpected(std::move(workflow).error());
+    }
+    return scaffold::ensure_file(proj.root, proj.path(".github", "workflows", "sanitizers.yml"),
+                                 *workflow);
+}
+
 }  // namespace
 
 std::expected<std::string, error::Error> resolve_project_name(std::span<const std::string> args) {
@@ -226,6 +254,9 @@ std::expected<void, error::Error> scaffold_project_tree(const project::Project& 
         }
     }
 
+    if (auto workflow = scaffold_sanitizers_workflow(proj); !workflow.has_value()) {
+        return workflow;
+    }
     return sync_default_build_image(proj);
 }
 
@@ -262,6 +293,9 @@ std::expected<void, error::Error> scaffold_make_tree(const project::Project& pro
         }
     }
 
+    if (auto workflow = scaffold_sanitizers_workflow(proj); !workflow.has_value()) {
+        return workflow;
+    }
     return sync_default_build_image(proj);
 }
 

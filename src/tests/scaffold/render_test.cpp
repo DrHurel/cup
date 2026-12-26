@@ -61,6 +61,19 @@ TEST_CASE("render reports every unresolved placeholder, deduplicated", "[render]
     REQUIRE(message.find("{{Missing}}", first + 1) == std::string::npos);
 }
 
+TEST_CASE("render leaves GitHub Actions expressions alone", "[render]") {
+    const TempDir root;
+    write_template(root, "ci", "ci.yml.tmpl", "{{name}}: ${{ matrix.mode }}");
+
+    const auto got = scaffold::render(root, "headers", "ci", "ci.yml.tmpl", {{"name", "job"}});
+    REQUIRE(got.has_value());
+    REQUIRE(*got == "job: ${{ matrix.mode }}");
+
+    // `${` followed by a placeholder is CMake, and still checked.
+    write_template(root, "ci", "bad.tmpl", "${{{Missing}}_SOURCES}");
+    REQUIRE_FALSE(scaffold::render(root, "headers", "ci", "bad.tmpl", {}).has_value());
+}
+
 TEST_CASE("render reports a missing template", "[render]") {
     const TempDir root;
     REQUIRE_FALSE(scaffold::render(root, "headers", "nope", "source.h.tmpl", {}).has_value());

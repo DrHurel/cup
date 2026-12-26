@@ -30,6 +30,11 @@ inline constexpr std::array<std::string_view, 5> kBuildModes = {"Debug", "Releas
 [[nodiscard]] std::pair<std::string, std::span<const std::string>> parse_mode(
     std::span<const std::string> args);
 
+// sanitizer_flags returns the compiler flags of a sanitizer mode (Asan or
+// Tsan) for a project like cfg, empty for any other mode. Exported so the CI
+// workflow `cup new` writes builds with the same flags as `cup test <mode>`.
+[[nodiscard]] std::string sanitizer_flags(const project::Config& cfg, std::string_view mode);
+
 [[nodiscard]] std::filesystem::path build_dir(const project::Project& proj, std::string_view mode);
 
 // configure generates the CMake build system for mode under build/<mode>.

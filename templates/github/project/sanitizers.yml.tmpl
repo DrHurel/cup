@@ -1,0 +1,58 @@
+# Written once by cup — yours to edit, or delete if you don't want it.
+#
+# Runs the project's tests under the compiler's sanitizers, one job per mode:
+#
+#   Asan   memory errors, leaks, undefined behaviour (AddressSanitizer + UBSan)
+#   Tsan   data races (ThreadSanitizer), which cannot be combined with Asan
+#
+# A finding fails the job. Reproduce it locally with `cup test Asan` or
+# `cup test Tsan`, which build with the same flags.
+name: Sanitizers
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: Asan
+            flags: {{asan_flags}}
+          - mode: Tsan
+            flags: {{tsan_flags}}
+    env:
+      MODE: ${{ matrix.mode }}
+      FLAGS: ${{ matrix.flags }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # GCC 15, or newer if cup.toml's [compiler] asks for it, plus the system
+      # packages of the dependencies added with `cup register`.
+      - name: Install the toolchain
+        run: |
+          floor=$(sed -n '/^\[compiler\]/,/^\[/s/^ *gcc *= *\([0-9]*\).*/\1/p' cup.toml)
+          gcc=$(( ${floor:-0} > 15 ? floor : 15 ))
+          packages=$(cat third_party/CMakeLists.txt third_party/third_party.mk 2>/dev/null |
+            sed -n 's/.*# cup-apt: *//p')
+          sudo add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          sudo apt-get update
+          sudo apt-get install -y "g++-$gcc" cmake ninja-build make $packages
+          echo "CC=gcc-$gcc" >> "$GITHUB_ENV"
+          echo "CXX=g++-$gcc" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          {{build_and_test}}

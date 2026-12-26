@@ -41,8 +41,10 @@ std::string replace_all(std::string s, std::string_view from, std::string_view t
     return out;
 }
 
+// Also matches a GitHub Actions expression (`${{ matrix.mode }}`), so it can be
+// told apart from a placeholder and left in the rendered workflow.
 const std::regex& placeholder_regex() {
-    static const std::regex re(R"(\{\{[^}]+\}\})");
+    static const std::regex re(R"(\$\{\{ [^}]+\}\}|\{\{[^}]+\}\})");
     return re;
 }
 
@@ -54,7 +56,9 @@ std::vector<std::string> unresolved_placeholders(std::string_view content) {
     for (auto it = std::cregex_iterator(content.data(), content.data() + content.size(),
                                         placeholder_regex());
          it != std::cregex_iterator(); ++it) {
-        unique.insert(it->str());
+        if (!it->str().starts_with('$')) {
+            unique.insert(it->str());
+        }
     }
     return {unique.begin(), unique.end()};
 }
