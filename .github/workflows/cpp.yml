@@ -72,6 +72,9 @@ on:
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
   pull_request:
+    # ready_for_review is not a default type: without it, the jobs gated on
+    # the draft flag stay skipped until the next push.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'src/**'
       - 'cmake/**'
