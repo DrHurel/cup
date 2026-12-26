@@ -31,6 +31,7 @@ cup clean                          remove the build/ directory
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)
 cup compiler verify                compile the project in the build image
+cup upgrade [std]                  move to a newer C++ standard, same family only (build-verified first)
 cup docker new                     scaffold a new build image (prompts name + base)
 cup docker build [name]            build image(s); bumps the version on a change
 cup docker push [name]             push image(s) to the configured registry

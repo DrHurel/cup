@@ -58,27 +58,6 @@ std::optional<std::string> slurp(const std::filesystem::path& path) {
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
-// The project's own CMakeLists.txt files: the root one, then every one below
-// it outside skipped_dir trees, up to kMaxScannedFiles.
-std::vector<std::filesystem::path> project_cmakelists(const std::filesystem::path& root) {
-    std::vector out{root / kCMakeLists};
-    std::error_code ec;
-    auto it = std::filesystem::recursive_directory_iterator(
-        root, std::filesystem::directory_options::skip_permission_denied, ec);
-    const std::filesystem::recursive_directory_iterator end;
-    while (!ec && it != end && out.size() < kMaxScannedFiles) {
-        if (it->is_directory(ec)) {
-            if (skipped_dir(it->path())) {
-                it.disable_recursion_pending();
-            }
-        } else if (it->path().filename() == kCMakeLists && it->path().parent_path() != root) {
-            out.push_back(it->path());
-        }
-        it.increment(ec);
-    }
-    return out;
-}
-
 // max_standard folds every regex match's first capture through
 // parse_std_token, keeping the newest supported standard.
 int max_standard(std::string_view text, const std::regex& re) {
@@ -99,23 +78,50 @@ const std::regex& std_flag_re() {
     return re;
 }
 
-// strip_comments drops every '#' comment (CMake and Make share the syntax),
-// so a commented-out `# set(CMAKE_CXX_STANDARD 11)` doesn't count.
-std::string strip_comments(std::string_view text) {
-    std::string code;
-    code.reserve(text.size());
+// CMAKE_CXX_STANDARD 17 / CXX_STANDARD 17 (set_target_properties), quoted or
+// not.
+const std::regex& standard_var_re() {
+    static const std::regex re(R"(CXX_STANDARD["\s]+"?([0-9][0-9a-z]))", std::regex::icase);
+    return re;
+}
+
+// cxx_std_17 compile features.
+const std::regex& feature_re() {
+    static const std::regex re(R"(cxx_std_([0-9][0-9]))", std::regex::icase);
+    return re;
+}
+
+// mask_comments blanks every '#' comment (CMake and Make share the syntax),
+// so a commented-out `# set(CMAKE_CXX_STANDARD 11)` doesn't count. The result
+// has the text's own length: a match in it sits at the same offset in the text.
+std::string mask_comments(std::string_view text) {
+    std::string code(text);
     bool in_comment = false;
-    for (const char c : text) {
+    for (char& c : code) {
         if (c == '\n') {
             in_comment = false;
         } else if (c == '#') {
             in_comment = true;
         }
-        if (!in_comment) {
-            code += c;
+        if (in_comment) {
+            c = ' ';
         }
     }
     return code;
+}
+
+// raise_matches rewrites every standard re captures outside comments that is
+// older than target. A captured token and a standard are both two characters,
+// so offsets into the masked copy stay valid as the text is edited.
+void raise_matches(std::string& text, const std::regex& re, int target) {
+    const std::string code = mask_comments(text);
+    for (auto it = std::sregex_iterator(code.begin(), code.end(), re);
+         it != std::sregex_iterator(); ++it) {
+        if (const auto std = parse_std_token((*it)[1].str()); std.has_value() && *std < target) {
+            text.replace(static_cast<std::size_t>(it->position(1)),
+                         static_cast<std::size_t>(it->length(1)), std::to_string(target));
+        }
+    }
 }
 
 // has_build_file reports whether root already holds tool's build file.
@@ -124,10 +130,7 @@ bool has_build_file(const std::filesystem::path& root, std::string_view tool) {
     if (tool == project::kToolCMake) {
         return std::filesystem::is_regular_file(root / kCMakeLists, ec);
     }
-    return std::ranges::any_of(std::array<std::string_view, 3>{"GNUmakefile", "makefile", "Makefile"},
-                               [&](std::string_view f) {
-                                   return std::filesystem::is_regular_file(root / f, ec);
-                               });
+    return project_makefile(root).has_value();
 }
 
 // InitOptions is `cup init`'s parsed command line.
@@ -329,18 +332,56 @@ std::optional<int> parse_std_token(std::string_view token) {
 }
 
 int detect_cmake_standard(std::string_view text) {
-    // CMAKE_CXX_STANDARD 17 / CXX_STANDARD 17 (set_target_properties), quoted
-    // or not; cxx_std_17 compile features; and raw -std= flags.
-    static const std::regex standard_var(R"(CXX_STANDARD["\s]+"?([0-9][0-9a-z]))",
-                                         std::regex::icase);
-    static const std::regex feature(R"(cxx_std_([0-9][0-9]))", std::regex::icase);
-    const std::string code = strip_comments(text);
-    return std::max({max_standard(code, standard_var), max_standard(code, feature),
+    const std::string code = mask_comments(text);
+    return std::max({max_standard(code, standard_var_re()), max_standard(code, feature_re()),
                      max_standard(code, std_flag_re())});
 }
 
 int detect_make_standard(std::string_view text) {
-    return max_standard(strip_comments(text), std_flag_re());
+    return max_standard(mask_comments(text), std_flag_re());
+}
+
+std::string raise_cmake_standard(std::string_view text, int target) {
+    std::string out(text);
+    raise_matches(out, standard_var_re(), target);
+    raise_matches(out, feature_re(), target);
+    raise_matches(out, std_flag_re(), target);
+    return out;
+}
+
+std::string raise_make_standard(std::string_view text, int target) {
+    std::string out(text);
+    raise_matches(out, std_flag_re(), target);
+    return out;
+}
+
+std::vector<std::filesystem::path> project_cmakelists(const std::filesystem::path& root,
+                                                      std::size_t max_files) {
+    std::vector out{root / kCMakeLists};
+    std::error_code ec;
+    auto it = std::filesystem::recursive_directory_iterator(
+        root, std::filesystem::directory_options::skip_permission_denied, ec);
+    const std::filesystem::recursive_directory_iterator end;
+    while (!ec && it != end && out.size() < max_files) {
+        if (it->is_directory(ec)) {
+            if (skipped_dir(it->path())) {
+                it.disable_recursion_pending();
+            }
+        } else if (it->path().filename() == kCMakeLists && it->path().parent_path() != root) {
+            out.push_back(it->path());
+        }
+        it.increment(ec);
+    }
+    return out;
+}
+
+std::optional<std::filesystem::path> project_makefile(const std::filesystem::path& root) {
+    for (const std::string_view name : {"GNUmakefile", "makefile", "Makefile"}) {
+        if (std::error_code ec; std::filesystem::is_regular_file(root / name, ec)) {
+            return root / name;
+        }
+    }
+    return std::nullopt;
 }
 
 std::string detect_cmake_name(std::string_view text) {
@@ -416,22 +457,18 @@ std::optional<std::string> with_compiler_guard(std::string_view text) {
 
 Detected detect_project(const std::filesystem::path& root) {
     Detected d;
-    std::error_code ec;
-    if (std::filesystem::is_regular_file(root / kCMakeLists, ec)) {
+    if (std::error_code ec; std::filesystem::is_regular_file(root / kCMakeLists, ec)) {
         d.build_tool = std::string(project::kToolCMake);
         const auto root_text = slurp(root / kCMakeLists).value_or("");
         d.name = detect_cmake_name(root_text);
-        for (const auto& file : project_cmakelists(root)) {
+        for (const auto& file : project_cmakelists(root, kMaxScannedFiles)) {
             d.standard = std::max(d.standard, detect_cmake_standard(slurp(file).value_or("")));
         }
         return d;
     }
-    for (const std::string_view makefile : {"GNUmakefile", "makefile", "Makefile"}) {
-        if (std::filesystem::is_regular_file(root / makefile, ec)) {
-            d.build_tool = std::string(project::kToolMake);
-            d.standard = detect_make_standard(slurp(root / makefile).value_or(""));
-            return d;
-        }
+    if (const auto makefile = project_makefile(root); makefile.has_value()) {
+        d.build_tool = std::string(project::kToolMake);
+        d.standard = detect_make_standard(slurp(*makefile).value_or(""));
     }
     return d;
 }

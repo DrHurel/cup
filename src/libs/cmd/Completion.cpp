@@ -29,6 +29,10 @@ constexpr std::array<std::string_view, 6> kModeCommands{"configure", "build", "r
 // kInitFlags are `cup init`'s flags (see Init.cpp's parse_init_args).
 constexpr std::array<std::string_view, 2> kInitFlags{"--std", "--build-tool"};
 
+// kUpgradeStandards are the standards `cup upgrade` can move a project to:
+// every one cup scaffolds but the oldest.
+constexpr std::array<std::string_view, 4> kUpgradeStandards{"14", "17", "20", "23"};
+
 // ps_list renders strings as a PowerShell array literal: @('a', 'b').
 template <typename Range>
 std::string ps_list(const Range& parts) {
@@ -223,6 +227,8 @@ std::string bash_completion() {
            join(kBuildModes, " ") + "\" -- \"$cur\") );;\n";
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
+    out += "        upgrade) COMPREPLY=( $(compgen -W \"" + join(kUpgradeStandards, " ") +
+           "\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
     out += "        template) COMPREPLY=( $(compgen -W \"list new\" -- \"$cur\") );;\n";
     out += "        completion) COMPREPLY=( $(compgen -W \"bash zsh fish powershell install\" -- \"$cur\") );;\n";
@@ -248,6 +254,7 @@ std::string zsh_completion() {
     out += "        " + join(kModeCommands, "|") + ") compadd -- " + join(kBuildModes, " ") + ";;\n";
     out += "        init) compadd -- " + join(kInitFlags, " ") + ";;\n";
     out += "        compiler) compadd -- show set verify;;\n";
+    out += "        upgrade) compadd -- " + join(kUpgradeStandards, " ") + ";;\n";
     out += "        docker) compadd -- new build push;;\n";
     out += "        template) compadd -- list new;;\n";
     out += "        completion) compadd -- bash zsh fish powershell install;;\n";
@@ -271,6 +278,8 @@ std::string fish_completion() {
            join(kBuildModes, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
+    out += "complete -c cup -n '__fish_seen_subcommand_from upgrade' -a '" +
+           join(kUpgradeStandards, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell install'\n";
@@ -292,6 +301,7 @@ std::string powershell_completion() {
     out += "            'add' { " + ps_list(kCategories) + " }\n";
     out += "            'init' { " + ps_list(kInitFlags) + " }\n";
     out += "            'compiler' { @('show', 'set', 'verify') }\n";
+    out += "            'upgrade' { " + ps_list(kUpgradeStandards) + " }\n";
     out += "            'docker' { @('new', 'build', 'push') }\n";
     out += "            'template' { @('list', 'new') }\n";
     out += "            'completion' { @('bash', 'zsh', 'fish', 'powershell', 'install') }\n";

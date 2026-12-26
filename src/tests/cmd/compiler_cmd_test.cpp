@@ -282,6 +282,18 @@ TEST_CASE("verify_compiler runs the project inside the verify image", "[cmd][com
     }
 }
 
+TEST_CASE("verify_compiler compiles a Make project with make, in a copy of the read-only mount",
+          "[cmd][compiler][make]") {
+    const TempDir dir;
+    const Project proj = make_project_make(dir);
+    StubRunCommand stub;
+
+    REQUIRE(cmd::verify_compiler(proj, std::vector<std::string>{"--image", "gcc:15"}).has_value());
+    REQUIRE(stub.calls().size() == 1);
+    REQUIRE(stub.calls()[0].contains("make -C /tmp/cup-verify"));
+    REQUIRE_FALSE(stub.calls()[0].contains("cmake"));
+}
+
 TEST_CASE("verify_compiler fails when the build fails", "[cmd][compiler]") {
     const TempDir dir;
     const Project proj = make_project(dir, 11, 16);

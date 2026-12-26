@@ -13,6 +13,7 @@ target_sources(cmd
         Template.cpp
         Completion.cpp
         Compiler.cpp
+        Upgrade.cpp
         Thirdparty.cpp
     PUBLIC
         FILE_SET CXX_MODULES FILES
@@ -25,6 +26,7 @@ target_sources(cmd
             template.cppm  # partition token is :template_cmd, see template.cppm
             completion.cppm
             compiler.cppm
+            upgrade.cppm
             thirdparty.cppm
             dispatch.cppm
 )

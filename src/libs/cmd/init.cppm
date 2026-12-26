@@ -1,10 +1,12 @@
 module;
+#include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 export module cmd:init;
 
 export import error;
@@ -40,6 +42,25 @@ struct Detected {
 
 // detect_make_standard does the same for a Makefile's -std=c++NN / gnu++NN.
 [[nodiscard]] int detect_make_standard(std::string_view text);
+
+// raise_cmake_standard returns a CMakeLists' text with every standard
+// detect_cmake_standard recognises that is older than target raised to it.
+// Comments, and everything else, are left untouched.
+[[nodiscard]] std::string raise_cmake_standard(std::string_view text, int target);
+
+// raise_make_standard does the same for a Makefile's -std flags.
+[[nodiscard]] std::string raise_make_standard(std::string_view text, int target);
+
+// project_cmakelists lists the project's own CMakeLists.txt files: the root
+// one (whether or not it exists), then those below it, up to max_files. Build
+// trees, vendored dependencies and dot-directories are not searched.
+[[nodiscard]] std::vector<std::filesystem::path> project_cmakelists(
+    const std::filesystem::path& root, std::size_t max_files);
+
+// project_makefile returns the makefile `make` would pick up in root, or
+// nullopt if there is none.
+[[nodiscard]] std::optional<std::filesystem::path> project_makefile(
+    const std::filesystem::path& root);
 
 // detect_cmake_name returns the name passed to the first project() call in
 // a CMakeLists' text (CMake commands are case-insensitive), or "" if there

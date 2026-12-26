@@ -212,6 +212,7 @@ cup clean                          remove the build/ directory
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)
 cup compiler verify                compile the project in the build image
+cup upgrade [std]                  move to a newer C++ standard (build-verified before anything is written)
 cup docker new                     scaffold a new build image (prompts name + base)
 cup docker build [name]            build image(s); bumps the version on a change
 cup docker push [name]             push image(s) to the configured registry
@@ -396,7 +397,7 @@ single service (`run_command_func()` etc.).
 | `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
-| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
+| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:upgrade`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
 
 ### Runtime flow: `cup new`
 
@@ -551,3 +552,28 @@ Because the default build image already installs the system packages of any
 build time), `cup compiler verify` tests against exactly the third parties the
 project declares. Submodule and `cmake-download` dependencies build from source
 inside the container and need no image changes.
+
+## Upgrading the C++ standard
+
+`cup upgrade` moves a project, CMake or Make, to a newer standard:
+
+```sh
+cup upgrade 17               # e.g. from C++14
+cup upgrade                  # pick from the standards the project can move to
+```
+
+- **Verified first.** cup applies the change to a temporary copy of the project
+  (under `build/`) and compiles that copy: in the project's Docker image when it
+  has one (the default build image, else `verify_image`, as for `cup compiler
+  verify`), with the local toolchain otherwise. If the build fails, its output is
+  shown and `cup.toml` and the build files are left untouched.
+- **What changes.** `cpp_standard` in `cup.toml`, and every older standard named
+  in the project's own `CMakeLists.txt` files (`CMAKE_CXX_STANDARD`,
+  `CXX_STANDARD`, `cxx_std_NN`, `-std=`) or in the root `Makefile` (`-std=`).
+  Source code is never rewritten.
+- **Within the family.** C++11/14/17 projects can go up to C++17, C++20 projects
+  to C++23. Going from C++17 to C++20 would mean converting headers to modules,
+  so cup refuses it. It does not downgrade either.
+- **Compiler floors.** If the new standard needs a newer compiler than a floor
+  pinned in `[compiler]`, cup names the floor to raise with `cup compiler set`
+  and stops.
