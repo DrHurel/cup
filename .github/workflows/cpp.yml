@@ -27,7 +27,7 @@ name: C++ CI
 #   build-debug ──┬──> tests-debug          │
 #                 └──> sanitizers-asan / sanitizers-tsan (*)
 #   build-release (*) ──> tests-release ───────> release-main (main push only)
-#   build-deb (*) ──────────────────────────> release-main (main push only)
+#   build-deb (*) + build-release ──> test-packages ──> release-main (main push only)
 #   build-canary (*) ───> tests-canary (*, non-blocking)
 #   build-windows (*, non-blocking)
 #   build-fedora (main push only, non-blocking)
@@ -70,6 +70,7 @@ on:
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
       - 'devtools/architecture.py'
+      - 'devtools/test-package.sh'
   pull_request:
     # ready_for_review is not a default type: without it, the jobs gated on
     # the draft flag stay skipped until the next push.
@@ -86,6 +87,7 @@ on:
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
       - 'devtools/architecture.py'
+      - 'devtools/test-package.sh'
   workflow_dispatch:
 
 concurrency:
@@ -207,6 +209,18 @@ jobs:
       contents: read
       packages: read
 
+  # Installs both release artifacts in clean distro containers, the way a user
+  # would (see job-test-packages.yml).
+  test-packages:
+    needs: [build-release, build-deb]
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/job-test-packages.yml
+    with:
+      artifact-name: ${{ needs.build-release.outputs.artifact-name }}
+      deb-artifact-name: ${{ needs.build-deb.outputs.artifact-name }}
+    permissions:
+      contents: read
+
   # Early warning against a newer GCC: the exact same build -> tests
   # shape as Debug/Release, just gcc-16 and
   # continue-on-error: true instead of a bespoke combined job. Non-blocking
@@ -316,7 +330,7 @@ jobs:
   # tag-triggered pipeline). Waits on the test job too, not just the
   # builds, so main only ever offers artifacts that actually passed suite.
   release-main:
-    needs: [build-release, tests-release, build-deb]
+    needs: [build-release, tests-release, build-deb, test-packages]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/job-release-main.yml
     with:

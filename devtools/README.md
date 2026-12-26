@@ -13,6 +13,9 @@ Helper scripts for building, testing, and packaging the `cup` CLI.
 - `./devtools/install.sh [dest]` — build.sh, then copy the result onto PATH
   (default `~/.local/bin`) as `cup`, so the installed binary always reflects
   the latest local build
+- `./devtools/test-package.sh <package> <image>...` — install a built `.deb` or
+  static binary in clean distro containers and smoke-test it (needs docker);
+  CI runs it on both release artifacts
 - `./devtools/docker-build.sh [tag]` — build the utility dev image (default tag `cup-dev`) from `docker/Dockerfile`
 - `python3 devtools/architecture.py <targets.dot> <output-dir>` — generate the
   architecture page CI publishes, from the sources' module imports and the
