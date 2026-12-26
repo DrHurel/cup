@@ -252,6 +252,10 @@ TEST_CASE("bash/zsh/fish completions carry the dynamic command, category, and mo
     REQUIRE(zsh.find("init) compadd -- --std --build-tool;;") != std::string::npos);
     REQUIRE(fish.find("__fish_seen_subcommand_from init' -a '--std --build-tool'") !=
             std::string::npos);
+    REQUIRE(bash.find("upgrade) COMPREPLY=( $(compgen -W \"14 17 20 23\"") != std::string::npos);
+    REQUIRE(zsh.find("upgrade) compadd -- 14 17 20 23;;") != std::string::npos);
+    REQUIRE(fish.find("__fish_seen_subcommand_from upgrade' -a '14 17 20 23'") !=
+            std::string::npos);
 }
 
 TEST_CASE("the PowerShell completion carries the same lists as bash/zsh/fish",
@@ -264,6 +268,7 @@ TEST_CASE("the PowerShell completion carries the same lists as bash/zsh/fish",
     }
     REQUIRE(ps.find("'add' { @('app', 'lib', 'test', 'third-party') }") != std::string::npos);
     REQUIRE(ps.find("'init' { @('--std', '--build-tool') }") != std::string::npos);
+    REQUIRE(ps.find("'upgrade' { @('14', '17', '20', '23') }") != std::string::npos);
     REQUIRE(ps.find("@('configure', 'build', 'rebuild', 'run', 'test', 'retest') } "
                     "{ @('Debug', 'Release', 'Coverage', 'Asan', 'Tsan') }") != std::string::npos);
 }

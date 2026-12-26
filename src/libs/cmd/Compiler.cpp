@@ -164,10 +164,16 @@ std::expected<void, error::Error> docker_verify(const project::Project& proj,
         return std::unexpected(std::move(image).error());
     }
     ui::running("compiling the project in " + *image);
-    constexpr std::string_view kScript = "cmake -S /work -B /tmp/cup-verify -G Ninja && "
-                                         "cmake --build /tmp/cup-verify";
+    constexpr std::string_view kCMakeScript = "cmake -S /work -B /tmp/cup-verify -G Ninja && "
+                                              "cmake --build /tmp/cup-verify";
+    // make builds inside the source tree, which is mounted read-only: compile a
+    // copy, without the host's objects (they would pass as up to date).
+    constexpr std::string_view kMakeScript = "cp -R /work /tmp/cup-verify && "
+                                             "rm -rf /tmp/cup-verify/build && "
+                                             "make -C /tmp/cup-verify MODE=Debug";
+    const std::string_view script = proj.uses_make() ? kMakeScript : kCMakeScript;
     const std::vector<std::string> args{"run", "--rm", "-v", proj.root.string() + ":/work:ro", *image,
-                                        "sh", "-c", std::string(kScript)};
+                                        "sh", "-c", std::string(script)};
     return run_shell(proj.root, "docker", args);
 }
 
