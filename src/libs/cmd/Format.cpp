@@ -61,8 +61,8 @@ bool is_source(const std::filesystem::path& path) {
 // is_foreign_dir reports whether dir holds something other than the
 // project's own sources (see format_sources).
 bool is_foreign_dir(const std::filesystem::path& root, const std::filesystem::path& dir) {
-    std::error_code ec;
-    if (std::filesystem::exists(dir / ".git", ec) ||
+    if (std::error_code ec;
+        std::filesystem::exists(dir / ".git", ec) ||
         std::filesystem::exists(dir / "CMakeCache.txt", ec)) {
         return true;
     }
@@ -130,8 +130,8 @@ std::expected<void, error::Error> collect_unformatted(const std::filesystem::pat
 }
 
 std::expected<void, error::Error> require_clang_format(const std::filesystem::path& root) {
-    const std::vector<std::string> args{"--version"};
-    if (core::capture_command(root, kClangFormat, args).has_value()) {
+    if (const std::vector<std::string> args{"--version"};
+        core::capture_command(root, kClangFormat, args).has_value()) {
         return {};
     }
     return std::unexpected(error::Error(
@@ -182,8 +182,7 @@ std::expected<std::vector<std::filesystem::path>, error::Error> format_sources(
     while (!ec && it != end) {
         // Entry checks get their own error code: a file that vanished mid-scan
         // is no reason to stop.
-        std::error_code entry_ec;
-        if (it->is_symlink(entry_ec)) {
+        if (std::error_code entry_ec; it->is_symlink(entry_ec)) {
             it.disable_recursion_pending();
         } else if (it->is_directory(entry_ec)) {
             if (is_foreign_dir(root, it->path())) {
