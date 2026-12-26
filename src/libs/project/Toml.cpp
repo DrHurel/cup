@@ -75,6 +75,21 @@ void key_bool(std::string& out, std::string_view indent, std::string_view key, b
     out += std::format("{}{} = {}\n", indent, key, value);
 }
 
+void link_table(std::string& out, const LinkConfig& link) {
+    if (link.empty()) {
+        return;
+    }
+    out += "\n[link]\n";
+    const auto key = [&out](std::string_view name, const std::optional<Linkage>& linkage) {
+        if (linkage.has_value()) {
+            key_string(out, "  ", name, to_string(*linkage));
+        }
+    };
+    key("apps", link.apps);
+    key("libs", link.libs);
+    key("dependencies", link.dependencies);
+}
+
 template <typename T>
 [[nodiscard]] std::expected<std::optional<T>, error::Error> field(const toml::table& tbl,
                                                                   std::string_view key) {
@@ -114,6 +129,36 @@ template <typename T, typename Field>
         .and_then([compiler, &out] { return bind<int>(*compiler, "clang", out.clang); })
         .and_then([compiler, &out] {
             return bind<std::string>(*compiler, "verify_image", out.verify_image);
+        });
+}
+
+[[nodiscard]] std::expected<void, error::Error> read_linkage(const toml::table& tbl,
+                                                             std::string_view key,
+                                                             std::optional<Linkage>& out) {
+    std::optional<std::string> text;
+    return bind<std::string>(tbl, key, text)
+        .and_then([key, &text, &out]() -> std::expected<void, error::Error> {
+            if (!text.has_value()) {
+                return {};
+            }
+            out = parse_linkage(*text);
+            if (!out.has_value()) {
+                return std::unexpected(error::Error(
+                    std::format(R"(link.{} "{}": want "static" or "dynamic")", key, *text)));
+            }
+            return {};
+        });
+}
+
+[[nodiscard]] std::expected<void, error::Error> read_link(const toml::table& tbl, LinkConfig& out) {
+    const auto* link = tbl["link"].as_table();
+    if (link == nullptr) {
+        return {};
+    }
+    return read_linkage(*link, "apps", out.apps)
+        .and_then([link, &out] { return read_linkage(*link, "libs", out.libs); })
+        .and_then([link, &out] {
+            return read_linkage(*link, "dependencies", out.dependencies);
         });
 }
 
@@ -209,6 +254,8 @@ std::string to_toml(const Config& cfg) {
         }
     }
 
+    link_table(out, cfg.link);
+
     if (!cfg.docker.empty()) {
         out += "\n[docker]\n";
         if (!cfg.docker.registry.empty()) {
@@ -243,6 +290,7 @@ std::expected<Config, error::Error> parse_config(std::string_view text) {
             .and_then(
                 [&tbl, &cfg] { return bind<std::string>(tbl, "build_tool", cfg.build_tool); })
             .and_then([&tbl, &cfg] { return read_compiler(tbl, cfg.compiler); })
+            .and_then([&tbl, &cfg] { return read_link(tbl, cfg.link); })
             .and_then([&tbl, &cfg] { return read_docker(tbl, cfg.docker); })
             .transform([&cfg] { return std::move(cfg); });
     });

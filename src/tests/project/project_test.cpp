@@ -492,3 +492,28 @@ TEST_CASE("cup's own cup.toml survives a decode/encode round trip",
     REQUIRE(cfg->standard() == 23);
     REQUIRE_FALSE(cfg->uses_std_module());
 }
+
+TEST_CASE("the [link] table round-trips, and stays out when unset", "[project][link]") {
+    REQUIRE(project::to_toml(Config{.name = "x", .cpp_standard = 17}).find("[link]") ==
+            std::string::npos);
+
+    const auto cfg = project::parse_config(
+        "cpp_standard = 17\n[link]\napps = \"static\"\nlibs = \"dynamic\"\n"
+        "dependencies = \"static\"\n");
+    REQUIRE(cfg.has_value());
+    REQUIRE((cfg->link.apps == project::Linkage::kStatic));
+    REQUIRE((cfg->link.libs == project::Linkage::kDynamic));
+    REQUIRE((cfg->link.dependencies == project::Linkage::kStatic));
+
+    const auto again = project::parse_config(project::to_toml(*cfg));
+    REQUIRE(again.has_value());
+    REQUIRE((again->link == cfg->link));
+    REQUIRE_FALSE((again->link == project::LinkConfig{}));
+}
+
+TEST_CASE("parse_config rejects a linkage it does not know", "[project][link]") {
+    const auto cfg = project::parse_config("cpp_standard = 17\n[link]\nlibs = \"shared\"\n");
+    REQUIRE_FALSE(cfg.has_value());
+    REQUIRE(cfg.error().message() == "link.libs \"shared\": want \"static\" or \"dynamic\"");
+    REQUIRE_FALSE(project::parse_config("cpp_standard = 17\n[link]\napps = 1\n").has_value());
+}

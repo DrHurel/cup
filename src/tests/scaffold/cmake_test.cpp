@@ -319,7 +319,7 @@ TEST_CASE("add_header_source errors", "[cmake][add_header_source]") {
     REQUIRE_FALSE(scaffold::add_header_source(root.path().string(), path, "x.hpp").has_value());
 }
 
-TEST_CASE("ensure_header_lib_static", "[cmake][ensure_header_lib_static]") {
+TEST_CASE("ensure_header_lib_compiled", "[cmake][ensure_header_lib_compiled]") {
     const TempDir root;
     const std::string content = R"(add_library(mylib INTERFACE)
 target_include_directories(mylib INTERFACE include)
@@ -327,9 +327,9 @@ target_compile_features(mylib INTERFACE cxx_std_20)
 )";
     const std::string path = write_file(root, "CMakeLists.txt", content);
 
-    REQUIRE(scaffold::ensure_header_lib_static(root.path().string(), path, "mylib").has_value());
+    REQUIRE(scaffold::ensure_header_lib_compiled(root.path().string(), path, "mylib").has_value());
     const std::string got = read(path);
-    REQUIRE(got.find("add_library(mylib STATIC)") != std::string::npos);
+    REQUIRE(got.find("add_library(mylib)") != std::string::npos);
     REQUIRE(got.find("INTERFACE") == std::string::npos);
     std::size_t occurrences = 0;
     for (std::size_t pos = got.find("PUBLIC"); pos != std::string::npos;
@@ -338,15 +338,15 @@ target_compile_features(mylib INTERFACE cxx_std_20)
     }
     REQUIRE(occurrences == 2);
 
-    // Already STATIC: no-op.
+    // Already compiled: no-op.
     const std::string before = read(path);
-    REQUIRE(scaffold::ensure_header_lib_static(root.path().string(), path, "mylib").has_value());
+    REQUIRE(scaffold::ensure_header_lib_compiled(root.path().string(), path, "mylib").has_value());
     REQUIRE(read(path) == before);
 }
 
-TEST_CASE("ensure_header_lib_static on a missing file", "[cmake][ensure_header_lib_static]") {
+TEST_CASE("ensure_header_lib_compiled on a missing file", "[cmake][ensure_header_lib_compiled]") {
     const TempDir root;
-    REQUIRE_FALSE(scaffold::ensure_header_lib_static(root.path().string(),
+    REQUIRE_FALSE(scaffold::ensure_header_lib_compiled(root.path().string(),
                                                            (root.path() / "nope").string(), "mylib")
                       .has_value());
 }

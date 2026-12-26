@@ -42,6 +42,9 @@ cup completion <install|bash|zsh|fish|powershell>  install or print shell comple
 cup --version, -v                  print cup's version (and build SHA, for a GitHub-built binary)
 ```
 
+Commands taking a `MODE` also accept `--apps`, `--libs` and
+`--dependencies` (each `=static|dynamic`), overriding `cup.toml`'s `[link]` table for one build.
+
 `MODE` is `Debug` (default), `Release`, or `Coverage` — each gets its own
 `build/<MODE>` tree. Most commands are non-interactive when given enough args
 (useful for scripted/agent use); omit args to fall into interactive prompts.

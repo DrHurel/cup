@@ -171,21 +171,45 @@ std::expected<std::vector<std::string>, error::Error> make_mode_args(const proje
                     mode)));
 }
 
-std::expected<void, error::Error> make_build(const project::Project& proj, std::string_view mode) {
-    const auto args = make_mode_args(proj, mode);
-    if (!args.has_value()) {
-        return std::unexpected(args.error());
+// The sanitizers' runtimes do not work in a fully static executable: refused
+// here, with the way out, rather than failing at the link step.
+std::expected<void, error::Error> check_sanitizer_link(const project::Project& proj,
+                                                       std::string_view mode) {
+    if (find_sanitizer(mode) != nullptr && proj.config.link.apps == project::Linkage::kStatic) {
+        return std::unexpected(error::Error(std::format(
+            "{} cannot build static apps: add --apps=dynamic for this mode", mode)));
     }
-    return run_shell(proj.root, "make", *args);
+    return {};
 }
 
-std::expected<void, error::Error> make_test(const project::Project& proj, std::string_view mode) {
+// run_make runs the project's Makefile for mode, with its link choice; an empty
+// goal is the Makefile's default one.
+std::expected<void, error::Error> run_make(const project::Project& proj, std::string_view mode,
+                                           std::string_view goal) {
+    if (auto checked = check_sanitizer_link(proj, mode); !checked.has_value()) {
+        return checked;
+    }
+    auto link = make_link_args(proj);
+    if (!link.has_value()) {
+        return std::unexpected(std::move(link).error());
+    }
     auto args = make_mode_args(proj, mode);
     if (!args.has_value()) {
         return std::unexpected(std::move(args).error());
     }
-    args->emplace_back("test");
+    args->insert(args->end(), link->begin(), link->end());
+    if (!goal.empty()) {
+        args->emplace_back(goal);
+    }
     return run_shell(proj.root, "make", *args);
+}
+
+std::expected<void, error::Error> make_build(const project::Project& proj, std::string_view mode) {
+    return run_make(proj, mode, {});
+}
+
+std::expected<void, error::Error> make_test(const project::Project& proj, std::string_view mode) {
+    return run_make(proj, mode, "test");
 }
 
 }  // namespace
@@ -260,7 +284,13 @@ std::filesystem::path build_dir(const project::Project& proj, std::string_view m
 }
 
 std::expected<void, error::Error> configure(const project::Project& proj, std::string_view mode) {
+    if (auto checked = check_sanitizer_link(proj, mode); !checked.has_value()) {
+        return checked;
+    }
     if (proj.uses_make()) {
+        if (auto link = make_link_args(proj); !link.has_value()) {
+            return std::unexpected(std::move(link).error());
+        }
         ui::skipped("make needs no configure step");
         return {};
     }
@@ -287,6 +317,11 @@ std::expected<void, error::Error> configure(const project::Project& proj, std::s
         }
         args.push_back(std::format("-DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD={}", *uuid));
     }
+    auto link = cmake_link_args(proj, build_dir(proj, mode));
+    if (!link.has_value()) {
+        return std::unexpected(std::move(link).error());
+    }
+    args.insert(args.end(), link->begin(), link->end());
     args.emplace_back("-S");
     args.push_back(proj.root.string());
     args.emplace_back("-B");
@@ -322,7 +357,11 @@ std::expected<void, error::Error> run_configure(std::span<const std::string> arg
     if (!proj.has_value()) {
         return std::unexpected(std::move(proj).error());
     }
-    const auto [mode, rest] = parse_mode(args);
+    const auto kept = take_link_options(args, proj->config.link);
+    if (!kept.has_value()) {
+        return std::unexpected(kept.error());
+    }
+    const auto [mode, rest] = parse_mode(*kept);
     if (auto checked = reject_trailing_args(rest); !checked.has_value()) {
         return checked;
     }
@@ -334,7 +373,11 @@ std::expected<void, error::Error> run_build(std::span<const std::string> args) {
     if (!proj.has_value()) {
         return std::unexpected(std::move(proj).error());
     }
-    const auto [mode, rest] = parse_mode(args);
+    const auto kept = take_link_options(args, proj->config.link);
+    if (!kept.has_value()) {
+        return std::unexpected(kept.error());
+    }
+    const auto [mode, rest] = parse_mode(*kept);
     if (auto checked = reject_trailing_args(rest); !checked.has_value()) {
         return checked;
     }
@@ -346,7 +389,11 @@ std::expected<void, error::Error> run_test(std::span<const std::string> args) {
     if (!proj.has_value()) {
         return std::unexpected(std::move(proj).error());
     }
-    const auto [mode, rest] = parse_mode(args);
+    const auto kept = take_link_options(args, proj->config.link);
+    if (!kept.has_value()) {
+        return std::unexpected(kept.error());
+    }
+    const auto [mode, rest] = parse_mode(*kept);
     if (auto checked = reject_trailing_args(rest); !checked.has_value()) {
         return checked;
     }
@@ -399,7 +446,11 @@ std::expected<void, error::Error> run_run(std::span<const std::string> args) {
     if (!proj.has_value()) {
         return std::unexpected(std::move(proj).error());
     }
-    const auto [mode, rest] = parse_mode(args);
+    const auto kept = take_link_options(args, proj->config.link);
+    if (!kept.has_value()) {
+        return std::unexpected(kept.error());
+    }
+    const auto [mode, rest] = parse_mode(*kept);
 
     auto resolved = resolve_app(*proj, rest);
     if (!resolved.has_value()) {

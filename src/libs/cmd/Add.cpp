@@ -128,12 +128,12 @@ std::expected<void, error::Error> write_header_aggregator(const project::Project
 }
 
 // addCompiledDefinition wires a compiled component's definition into an
-// existing lib: it promotes the lib to STATIC (a no-op if already so),
+// existing lib: it promotes the lib to a compiled one (a no-op if already so),
 // writes the <filename>.cpp, and lists it among the lib's PRIVATE sources.
 std::expected<void, error::Error> add_compiled_definition(const project::Project& proj,
                                                            const HeaderComponent& c) {
     const std::filesystem::path cmake = c.lib_dir / kCMakeLists;
-    if (auto s = scaffold::ensure_header_lib_static(proj.root, cmake, c.lib); !s.has_value()) {
+    if (auto s = scaffold::ensure_header_lib_compiled(proj.root, cmake, c.lib); !s.has_value()) {
         return std::unexpected(std::move(s).error());
     }
     if (auto w = write_compiled_source(proj, c); !w.has_value()) {
@@ -596,7 +596,7 @@ std::expected<void, error::Error> create_header_lib_at(const project::Project& p
         return {};
     }
 
-    // The STATIC CMakeLists seeds its PRIVATE sources with {{symbol}}.cpp, so
+    // The compiled CMakeLists seeds its PRIVATE sources with {{symbol}}.cpp, so
     // a compiled kind needs symbol; the INTERFACE template simply ignores it.
     auto cml = scaffold::render(proj.root, "headers", *kind, "CMakeLists.txt.tmpl",
                                 std_vars(proj, {{"name", name}, {"symbol", *symbol}}));

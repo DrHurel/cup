@@ -78,13 +78,13 @@ void remove_dir(const std::filesystem::path& path);
                                                                    const std::filesystem::path& path,
                                                                    std::string_view filename);
 
-// ensure_header_lib_static promotes a header library's CMakeLists from an
-// INTERFACE library to a STATIC one so it can compile a .cpp source. A
+// ensure_header_lib_compiled promotes a header library's CMakeLists from an
+// INTERFACE library to a compiled one so it can build a .cpp source. A
 // header-only lib is declared `add_library(<name> INTERFACE)` with
 // INTERFACE-scoped properties; adding the first compiled component turns it
-// into `add_library(<name> STATIC)` with those properties rescoped to PUBLIC.
-// A no-op if the lib is already STATIC.
-[[nodiscard]] std::expected<void, error::Error> ensure_header_lib_static(const std::filesystem::path& root,
+// into `add_library(<name>)`, static or shared as BUILD_SHARED_LIBS says, with
+// those properties rescoped to PUBLIC. A no-op if the lib is already compiled.
+[[nodiscard]] std::expected<void, error::Error> ensure_header_lib_compiled(const std::filesystem::path& root,
                                                                          const std::filesystem::path& path,
                                                                          std::string_view name);
 

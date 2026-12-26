@@ -14,6 +14,7 @@ import ui;
 export import error;
 
 export import :build;
+export import :linkage;
 export import :docker;
 export import :new_project;
 export import :init;

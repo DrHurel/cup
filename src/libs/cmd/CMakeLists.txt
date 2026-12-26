@@ -6,6 +6,7 @@ target_sources(cmd
         # dispatch.cppm.
         Build.cpp
         Dispatch.cpp
+        Linkage.cpp
         Docker.cpp
         New.cpp
         Init.cpp
@@ -18,6 +19,7 @@ target_sources(cmd
         FILE_SET CXX_MODULES FILES
             cmd.cppm
             build.cppm
+            linkage.cppm
             docker.cppm
             new.cppm  # partition token is :new_project, see new.cppm
             init.cppm

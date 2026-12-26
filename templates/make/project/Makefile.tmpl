@@ -8,6 +8,9 @@
 #   make                 build all apps and libraries (Debug)
 #   make MODE=Release     build optimised
 #   make MODE=Coverage    build instrumented for coverage
+#   make CUP_LINK_LIBS=dynamic   build the libraries as shared ones
+#   make CUP_LINK_APPS=static    build executables that need no shared library
+#   make CUP_LINK_DEPENDENCIES=static   link the libraries in CUP_TP_LIBS statically
 #   make test             build and run every test in src/tests
 #   make clean            remove the build/ tree
 #
@@ -31,6 +34,32 @@ LDFLAGS_Coverage  := --coverage
 CXXFLAGS := -std=c++{{std_number}} -Wall -Wextra $(CXXFLAGS_$(MODE)) $(EXTRA_CXXFLAGS)
 LDFLAGS  := $(LDFLAGS_$(MODE)) $(EXTRA_LDFLAGS)
 
+# --- linkage ----------------------------------------------------------------
+# `cup build` sets these from cup.toml's [link] table or --apps, --libs, --dependencies.
+CUP_LINK_APPS ?= dynamic
+CUP_LINK_LIBS ?= static
+# Static apps leave no other choice: -static already covers their dependencies.
+CUP_LINK_DEPENDENCIES ?= dynamic
+
+ifeq ($(CUP_LINK_LIBS),dynamic)
+ifeq ($(CUP_LINK_APPS),static)
+$(error static apps cannot use dynamic libs)
+endif
+ifneq ($(shell uname -s),Linux)
+$(error CUP_LINK_LIBS=dynamic is supported on Linux only)
+endif
+CXXFLAGS += -fPIC
+# Binaries find the shared libraries relative to themselves (bin/ and lib/ are
+# siblings), so the build tree can be moved.
+APP_LINK := -Wl,-rpath,'$$ORIGIN/../lib'
+endif
+ifeq ($(CUP_LINK_APPS),static)
+APP_LINK := -static
+else ifeq ($(CUP_LINK_DEPENDENCIES),static)
+TP_STATIC  := -Wl,-Bstatic
+TP_DYNAMIC := -Wl,-Bdynamic
+endif
+
 # --- output tree ------------------------------------------------------------
 # Windows (MSYS2 / Git Bash make) names executables hello.exe; the rules below
 # spell that out so make sees the binary it built as up to date.
@@ -40,6 +69,16 @@ OBJDIR := $(BUILD)/obj
 BINDIR := $(BUILD)/bin
 LIBDIR := $(BUILD)/lib
 
+# Records the linkage, and is rewritten only when it changes: every object depends
+# on it, so switching rebuilds instead of mixing objects of both kinds.
+LINK_CHOICE := apps=$(CUP_LINK_APPS) libs=$(CUP_LINK_LIBS) dependencies=$(CUP_LINK_DEPENDENCIES)
+LINK_STAMP  := $(BUILD)/link.stamp
+$(LINK_STAMP): FORCE
+	@mkdir -p $(dir $@)
+	@echo '$(LINK_CHOICE)' | cmp -s - $@ || echo '$(LINK_CHOICE)' > $@
+.PHONY: FORCE
+FORCE:
+
 # --- optional, self-contained overrides (no shared edits required) ----------
 # A project-wide third-party file and per-lib deps.mk files may append to
 # CUP_TP_INCLUDES / CUP_TP_LIBS without touching this Makefile.
@@ -48,8 +87,8 @@ LIBDIR := $(BUILD)/lib
 
 # --- component discovery (the "list of paths, grouped by libs") -------------
 # A lib is any directory under src/libs that directly holds .cpp sources; it is
-# archived into lib<mangled-path>.a. Every directory under src/libs is an include
-# root so header-only libs are usable too. Apps and tests are discovered the same
+# archived into lib<mangled-path>.a, or linked into a .so. Every directory under
+# src/libs is an include root so header-only libs are usable too. Apps and tests are discovered the same
 # way and link against every lib archive (the linker only pulls the objects each
 # binary actually references out of the static archives, so unused libs are free).
 lib_src_dirs := $(sort $(patsubst %/,%,$(dir $(shell find src/libs -name '*.cpp' 2>/dev/null))))
@@ -59,22 +98,28 @@ test_srcs    := $(wildcard src/tests/*.cpp)
 
 INCLUDES := $(addprefix -I,$(lib_inc_dirs)) $(CUP_TP_INCLUDES)
 
-# libname: src/libs/utils/json -> utils_json ; archive: its .a under $(LIBDIR).
+# libname: src/libs/utils/json -> utils_json ; archive: its .a (or .so) under $(LIBDIR).
 libname = $(subst /,_,$(patsubst src/libs/%,%,$(1)))
-archive = $(LIBDIR)/lib$(call libname,$(1)).a
+archive = $(LIBDIR)/lib$(call libname,$(1))$(if $(filter dynamic,$(CUP_LINK_LIBS)),.so,.a)
 
 lib_archives := $(foreach d,$(lib_src_dirs),$(call archive,$(d)))
 
 # --- generic compile rule (source tree mirrored under $(OBJDIR)) ------------
-$(OBJDIR)/%.o: %.cpp
+$(OBJDIR)/%.o: %.cpp $(LINK_STAMP)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
 # --- per-lib archive rules --------------------------------------------------
+ifeq ($(CUP_LINK_LIBS),dynamic)
+link_lib = $(CXX) $(CXXFLAGS) -shared -Wl,-soname,$(notdir $@) $^ -o $@ $(LDFLAGS)
+else
+link_lib = $(AR) rcs $@ $^
+endif
+
 define LIB_template
 $(call archive,$(1)): $(patsubst %.cpp,$(OBJDIR)/%.o,$(wildcard $(1)/*.cpp))
 	@mkdir -p $$(dir $$@)
-	$(AR) rcs $$@ $$^
+	$$(link_lib)
 endef
 $(foreach d,$(lib_src_dirs),$(eval $(call LIB_template,$(d))))
 
@@ -82,7 +127,7 @@ $(foreach d,$(lib_src_dirs),$(eval $(call LIB_template,$(d))))
 define APP_template
 $(BINDIR)/$(notdir $(1))$(EXE): $(patsubst %.cpp,$(OBJDIR)/%.o,$(wildcard $(1)/*.cpp)) $(lib_archives)
 	@mkdir -p $$(dir $$@)
-	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
+	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $$(APP_LINK) $$(TP_STATIC) $(CUP_TP_LIBS) $$(TP_DYNAMIC)
 endef
 $(foreach d,$(app_dirs),$(eval $(call APP_template,$(d))))
 
@@ -92,7 +137,7 @@ app_bins := $(foreach d,$(app_dirs),$(BINDIR)/$(notdir $(d))$(EXE))
 define TEST_template
 $(BINDIR)/$(basename $(notdir $(1)))$(EXE): $(OBJDIR)/$(basename $(1)).o $(lib_archives)
 	@mkdir -p $$(dir $$@)
-	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
+	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $$(APP_LINK) $$(TP_STATIC) $(CUP_TP_LIBS) $$(TP_DYNAMIC)
 endef
 $(foreach s,$(test_srcs),$(eval $(call TEST_template,$(s))))
 

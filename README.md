@@ -224,7 +224,9 @@ cup --version, -v                  print cup's version and the commit it was bui
 ```
 
 `MODE` is `Debug` (default), `Release`, `Coverage`, `Asan`, or `Tsan`; each
-gets its own `build/<MODE>` tree.
+gets its own `build/<MODE>` tree. The commands taking a `MODE` also accept
+`--apps`, `--libs` and `--dependencies`; see
+[Static or dynamic linking](#static-or-dynamic-linking).
 
 ## Sanitizers
 
@@ -265,9 +267,46 @@ CMake on the runner.
   "Illegal instruction" instead of printing a message, because GCC 15 crashes
   compiling the messages into a module. Run with
   `ASAN_OPTIONS=handle_sigill=1` to get the file and line.
-- **Static linking** (`-static`) isn't supported by the sanitizers.
+- **Static apps** can't be built with the sanitizers: cup refuses the mode when
+  `cup.toml` asks for them. Add `--apps=dynamic` to that command.
 - **Windows** is untested: the sanitizers need runtime libraries that MSYS2's
   GCC may not ship. Alpine's GCC has none.
+
+## Static or dynamic linking
+
+A project links its libs statically and its apps against the system's shared
+libraries, unless its `cup.toml` says otherwise:
+
+```toml
+[link]
+apps = "static"     # or "dynamic": the default
+libs = "static"     # the default, or "dynamic"
+dependencies = "static"     # or "dynamic"; what cup register added
+```
+
+`--apps`, `--libs` and `--dependencies` override the table for one build:
+
+```sh
+cup build Release --libs=dynamic    # src/libs become shared libraries
+cup run --apps=static hello         # an executable that needs no shared library
+```
+
+- **Static apps** embed everything, libc included, so the linker needs a static
+  version (`.a`) of each library they use. This covers the tests too. macOS has
+  no fully static executables, and refuses.
+- **Static apps with dynamic libs or dependencies** is an error: a fully static
+  executable loads no shared library. Static apps imply static dependencies.
+- **A lib whose `CMakeLists.txt` says `add_library(<name> STATIC)`** stays static,
+  and cup says so. Libs scaffolded by earlier versions of cup on C++11/14/17 are
+  written that way: remove `STATIC` to let them follow the choice.
+- **Dependencies built from source** (submodules, `cmake-download`) are built the
+  chosen way when they honour `BUILD_SHARED_LIBS`. Left unset, they follow `libs`.
+- **System packages**: `dependencies = "static"` prefers a library's `.a` when the
+  system has one. A package that ships its own CMake config file decides for
+  itself, and may offer its own switch. With Make, it applies to `CUP_TP_LIBS`.
+- **Make**: dynamic libs are supported on Linux. A `Makefile` generated before
+  this choice existed does not know about it, and cup refuses rather than ignore
+  the request.
 
 ## Adopting an existing project
 
@@ -310,7 +349,7 @@ cup build && cup run
 
 ```
 myproj/
-  cup.toml                 project marker (name, cup version, cpp_standard, std_module, [compiler])
+  cup.toml                 project marker (name, cup version, cpp_standard, std_module, [compiler], [link])
   CMakeLists.txt           per-mode build tree, coverage; import std on C++23 if opted in
   .gitignore
   src/apps/<name>/         executables (one file per app dir)
@@ -396,7 +435,7 @@ single service (`run_command_func()` etc.).
 | `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
-| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
+| `cmd` | `:build`, `:linkage`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
 
 ### Runtime flow: `cup new`
 
