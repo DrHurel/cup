@@ -359,6 +359,9 @@ std::expected<void, error::Error> run_new(std::span<const std::string> args) {
         return std::unexpected(std::move(wrote).error());
     }
     ui::wrote(project::kMarker);
+    if (auto style = ensure_clang_format(root); !style.has_value()) {
+        return style;
+    }
 
     if (auto tree = scaffold_project_tree(proj, *std_choice, gcc, clang); !tree.has_value()) {
         return std::unexpected(std::move(tree).error());

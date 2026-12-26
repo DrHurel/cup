@@ -208,6 +208,7 @@ cup rebuild [MODE]                 wipe build/ then compile
 cup run [MODE] [app] [-- args]     build then run an app
 cup test [MODE]                    build then run the test suite (ctest)
 cup retest [MODE]                  wipe build/ then run the test suite
+cup format [--check]               format the project's sources with clang-format (--check: only list)
 cup clean                          remove the build/ directory
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)
@@ -271,6 +272,22 @@ CMake on the runner.
 - **Windows** is untested: the sanitizers need runtime libraries that MSYS2's
   GCC may not ship. Alpine's GCC has none.
 
+## Formatting
+
+`cup format` rewrites the project's sources to its `.clang-format` style and
+lists the files it changed. `cup format --check` changes nothing: it lists the
+unformatted files and exits non-zero if there are any, so CI can call it.
+
+- **Style.** `cup new` and `cup init` write a default `.clang-format` (LLVM-based,
+  4-space indent, 100 columns). Edit it freely: cup never overwrites an existing
+  one. In an older project that has none, `cup format` writes the default first.
+- **Which files.** Every C and C++ source in the project, modules included, except
+  under `build*/`, `third_party/`, `extern(al)/`, `vendor/`, `deps/`,
+  dot-directories, CMake build trees and nested git repositories (submodules). A
+  component in `src/libs/` or `src/apps/` is always formatted, whatever its name.
+- **Requires `clang-format`** on `PATH`. cup does not install it; without it,
+  `cup format` says how to get it and changes nothing.
+
 ## Wiring dependencies
 
 `cup link <target> <dep>...` makes one of the project's apps, libs or tests
@@ -333,6 +350,9 @@ cup build && cup run
   `--build-tool cmake`.
 - **No build file at all.** cup scaffolds the same fresh tree `cup new` does,
   next to whatever files are already there.
+- **Style.** A default `.clang-format` is written unless the project already has
+  one (see [Formatting](#formatting)). No source is reformatted until you run
+  `cup format`.
 - **Not claimed.** No `[compiler]` floors and no Docker build image are
   recorded, since cup has never checked the project against either. Add them
   with `cup compiler set` and `cup docker new`. A `.gitignore` that already
@@ -345,6 +365,7 @@ myproj/
   cup.toml                 project marker (name, cup version, cpp_standard, std_module, [compiler])
   CMakeLists.txt           per-mode build tree, coverage; import std on C++23 if opted in
   .gitignore
+  .clang-format            style `cup format` applies; edit it freely
   src/apps/<name>/         executables (one file per app dir)
   src/libs/<name>/         libraries — C++ modules or classic headers per standard
   src/tests/               ctest executables
@@ -428,7 +449,7 @@ single service (`run_command_func()` etc.).
 | `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
-| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:link`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
+| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:format`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:link`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
 
 ### Runtime flow: `cup new`
 

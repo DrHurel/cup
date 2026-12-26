@@ -28,6 +28,12 @@ struct Detected {
 // every CMakeLists.txt in the tree (CMake) or the root Makefile (Make).
 [[nodiscard]] Detected detect_project(const std::filesystem::path& root);
 
+// skipped_dir reports whether a directory's name marks it as not holding the
+// project's own files: build trees, vendored dependencies, and
+// dot-directories (.git, .cache, ...). Shared by detect_project and
+// `cup format`.
+[[nodiscard]] bool skipped_dir(const std::filesystem::path& dir);
+
 // parse_std_token maps a C++ standard as build files spell it — "17",
 // "2a", "1z", "0x", ... — onto one of cup's supported standards, or nullopt
 // for anything else (98/03, 26, garbage).

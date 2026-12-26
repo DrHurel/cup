@@ -14,6 +14,7 @@ ARG GCC_VERSION=15
 # What each package is for:
 #   g++-N ninja-build cmake libcurl4-openssl-dev  build cup
 #   bats make git                                  functional suites (git init, Make backend)
+#   clang-format                                   functional_format (`cup format`)
 #   gcovr                                          job-sonarcloud.yml
 #   ccache                                         third-party objects, in every build job
 #   graphviz python3                               job-architecture.yml
@@ -28,6 +29,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         g++-${GCC_VERSION} ninja-build cmake libcurl4-openssl-dev \
         bats make git ca-certificates \
+        clang-format \
         gcovr ccache \
         graphviz python3 \
         dpkg-dev file \

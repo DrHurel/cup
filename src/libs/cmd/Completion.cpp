@@ -29,6 +29,9 @@ constexpr std::array<std::string_view, 6> kModeCommands{"configure", "build", "r
 // kInitFlags are `cup init`'s flags (see Init.cpp's parse_init_args).
 constexpr std::array<std::string_view, 2> kInitFlags{"--std", "--build-tool"};
 
+// kFormatFlags are `cup format`'s flags (see Format.cpp's run_format).
+constexpr std::array<std::string_view, 1> kFormatFlags{"--check"};
+
 // ps_list renders strings as a PowerShell array literal: @('a', 'b').
 template <typename Range>
 std::string ps_list(const Range& parts) {
@@ -222,6 +225,7 @@ std::string bash_completion() {
     out += "        " + join(kModeCommands, "|") + ") COMPREPLY=( $(compgen -W \"" +
            join(kBuildModes, " ") + "\" -- \"$cur\") );;\n";
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
+    out += "        format) COMPREPLY=( $(compgen -W \"" + join(kFormatFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
     out += "        template) COMPREPLY=( $(compgen -W \"list new\" -- \"$cur\") );;\n";
@@ -247,6 +251,7 @@ std::string zsh_completion() {
     out += "        add) compadd -- " + join(kCategories, " ") + ";;\n";
     out += "        " + join(kModeCommands, "|") + ") compadd -- " + join(kBuildModes, " ") + ";;\n";
     out += "        init) compadd -- " + join(kInitFlags, " ") + ";;\n";
+    out += "        format) compadd -- " + join(kFormatFlags, " ") + ";;\n";
     out += "        compiler) compadd -- show set verify;;\n";
     out += "        docker) compadd -- new build push;;\n";
     out += "        template) compadd -- list new;;\n";
@@ -270,6 +275,7 @@ std::string fish_completion() {
     out += "complete -c cup -n '__fish_seen_subcommand_from " + join(kModeCommands, " ") + "' -a '" +
            join(kBuildModes, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
+    out += "complete -c cup -n '__fish_seen_subcommand_from format' -a '" + join(kFormatFlags, " ") + "'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
     out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new'\n";
@@ -291,6 +297,7 @@ std::string powershell_completion() {
     out += "        $candidates = switch ($words[1]) {\n";
     out += "            'add' { " + ps_list(kCategories) + " }\n";
     out += "            'init' { " + ps_list(kInitFlags) + " }\n";
+    out += "            'format' { " + ps_list(kFormatFlags) + " }\n";
     out += "            'compiler' { @('show', 'set', 'verify') }\n";
     out += "            'docker' { @('new', 'build', 'push') }\n";
     out += "            'template' { @('list', 'new') }\n";

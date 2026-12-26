@@ -32,20 +32,6 @@ inline constexpr std::string_view kCupVersion = CUP_VERSION;
 
 constexpr std::string_view kCMakeLists = "CMakeLists.txt";
 
-// Directories never worth scanning for a project's own CMakeLists: build
-// trees, vendored dependencies, and dot-directories (.git, .cache, ...).
-// Their CMakeLists say what *someone else's* code needs, not this project.
-bool skipped_dir(const std::filesystem::path& dir) {
-    const std::string name = dir.filename().string();
-    if (name.empty() || name.front() == '.') {
-        return true;
-    }
-    static constexpr std::array<std::string_view, 8> kSkip{
-        "build", "_deps", "third_party", "thirdparty", "external", "extern", "vendor", "deps"};
-    return std::ranges::find(kSkip, name) != kSkip.end() || name.starts_with("build-") ||
-           name.starts_with("cmake-build-");
-}
-
 // Bounds the scan so a huge tree (a monorepo, a vendored SDK under an
 // unexpected name) can't make `cup init` crawl.
 constexpr std::size_t kMaxScannedFiles = 256;
@@ -311,6 +297,17 @@ std::expected<void, error::Error> wire_cmake(const project::Project& proj) {
 
 }  // namespace
 
+bool skipped_dir(const std::filesystem::path& dir) {
+    const std::string name = dir.filename().string();
+    if (name.empty() || name.front() == '.') {
+        return true;
+    }
+    static constexpr std::array<std::string_view, 8> kSkip{
+        "build", "_deps", "third_party", "thirdparty", "external", "extern", "vendor", "deps"};
+    return std::ranges::find(kSkip, name) != kSkip.end() || name.starts_with("build-") ||
+           name.starts_with("cmake-build-");
+}
+
 std::optional<int> parse_std_token(std::string_view token) {
     std::string t(token);
     std::ranges::transform(t, t.begin(),
@@ -500,6 +497,9 @@ std::expected<void, error::Error> run_init(std::span<const std::string> args) {
         return std::unexpected(std::move(wrote).error());
     }
     ui::wrote(project::kMarker);
+    if (auto style = ensure_clang_format(root); !style.has_value()) {
+        return style;
+    }
 
     // Adopting a project whose build file cup didn't write: wire into it.
     // Without one, scaffold the same tree `cup new` would.

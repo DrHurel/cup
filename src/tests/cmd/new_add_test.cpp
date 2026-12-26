@@ -292,6 +292,16 @@ TEST_CASE("run_new (make, c++17) scaffolds a Makefile project with no CMakeLists
     REQUIRE(file_contains(workflow, "flags: " + cmd::sanitizer_flags(proj.config, "Tsan") + "\n"));
 }
 
+TEST_CASE("run_new writes a default .clang-format for either build system", "[cmd][new][format]") {
+    const TempDir cmake_dir;
+    const Project cmake_proj = scaffold_project(cmake_dir, "1", 23, "1");
+    REQUIRE(file_contains(cmake_proj.root / ".clang-format", "BasedOnStyle: LLVM"));
+
+    const TempDir make_dir;
+    const Project make_proj = scaffold_project(make_dir, "2", 17, "1");
+    REQUIRE(file_contains(make_proj.root / ".clang-format", "BasedOnStyle: LLVM"));
+}
+
 TEST_CASE("run_new survives a failing git init", "[cmd][new]") {
     const TempDir dir;
     g_stub_newest_std = 23;
