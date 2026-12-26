@@ -25,6 +25,9 @@ on:
         required: true
         type: string
 
+env:
+  CCACHE_DIR: /tmp/ccache
+
 jobs:
   test:
     name: sanitizers (${{ inputs.mode }})
@@ -60,12 +63,36 @@ jobs:
           key: deps-${{ inputs.image }}-${{ inputs.mode }}-${{ hashFiles('third_party/CMakeLists.txt') }}
           restore-keys: deps-${{ inputs.image }}-${{ inputs.mode }}-
 
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ inputs.image }}-${{ inputs.mode }}-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt', 'src/libs/cmd/Build.cpp') }}
+          restore-keys: ccache-${{ inputs.image }}-${{ inputs.mode }}-
+
       # download-artifact drops the executable bit, and some tests expect
-      # permission errors root never gets (see job-unit-test.yml).
+      # permission errors root never gets (see job-tests.yml).
       - name: Prepare the workspace for the non-root user
         run: |
           chmod +x build/Debug/bin/cup
-          chown -R runner:runner "$GITHUB_WORKSPACE"
+          mkdir -p "$CCACHE_DIR"
+          chown -R runner:runner "$GITHUB_WORKSPACE" "$CCACHE_DIR"
 
-      - name: Build and test under the sanitizer
+      - name: Build under the sanitizer
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: su runner -c "build/Debug/bin/cup build ${{ inputs.mode }}"
+
+      - name: Test under the sanitizer
         run: su runner -c "build/Debug/bin/cup test ${{ inputs.mode }}"
+
+      - name: ccache statistics
+        run: ccache --show-stats

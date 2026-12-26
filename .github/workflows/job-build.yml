@@ -1,11 +1,10 @@
 name: Build
 
 # Reusable: configures and compiles one build MODE (Debug or Release) with
-# one GCC version, then uploads build/<mode> so the matching unit-test/
-# functional-test jobs can run ctest against the already-compiled tree
-# instead of recompiling per job. Coverage has its own job (job-coverage.yml)
-# since it also runs the tests and collects lcov data in the same step,
-# rather than splitting build/test.
+# one GCC version, then uploads build/<mode> so the matching
+# job-tests.yml job can run ctest against the already-compiled tree
+# instead of recompiling. Coverage has its own job (job-coverage.yml)
+# since it runs the tests in the same job, rather than splitting build/test.
 #
 # Runs in `image`, a docker/ci/ubuntu.Dockerfile build from job-ci-images.yml
 # that already carries g++-<gcc-version>, cmake, ninja, libcurl and bats (and
@@ -16,7 +15,7 @@ name: Build
 #
 # gcc-version defaults to the floor (15); cpp.yml also calls this at 16 for
 # the canary build, structured identically to the Debug/Release pipeline
-# (build -> parallel unit-test/functional-test) rather than as a bespoke
+# (build -> tests) rather than as a bespoke
 # combined job -- continue-on-error is threaded through as an input so the
 # canary variant can be non-blocking without a separate job definition.
 
@@ -50,6 +49,7 @@ env:
   # Named modules require Ninja: CMake's Makefile generator does not implement
   # the dyndep scanning protocol modules need, and never will.
   CMAKE_GENERATOR: Ninja
+  CCACHE_DIR: /tmp/ccache
 
 jobs:
   build:
@@ -82,7 +82,7 @@ jobs:
           # is exactly the kind of step that rule exists to catch).
           persist-credentials: false
 
-      # The image's bats matters here, not just in job-functional-test.yml:
+      # The image's bats matters here, not just in job-tests.yml:
       # functional/CMakeLists.txt's find_program(BATS_EXECUTABLE bats) runs
       # at *configure* time, and the functional_* ctest entries are only
       # registered when it succeeds.
@@ -98,23 +98,42 @@ jobs:
           key: deps-${{ inputs.image }}-${{ inputs.mode }}-${{ hashFiles('third_party/CMakeLists.txt') }}
           restore-keys: deps-${{ inputs.image }}-${{ inputs.mode }}-
 
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        uses: actions/cache@v4
+        with:
+          path: /tmp/ccache
+          key: ccache-${{ inputs.image }}-${{ inputs.mode }}-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt') }}
+          restore-keys: ccache-${{ inputs.image }}-${{ inputs.mode }}-
+
       # CC/CXX come from the image.
       - name: Configure
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: cmake -B build/${{ inputs.mode }} -DCMAKE_BUILD_TYPE=${{ inputs.mode }}
 
       - name: Build
         run: cmake --build build/${{ inputs.mode }}
 
-      # _deps is excluded: it's third-party sources plus their compiled
-      # objects, already restored/rebuilt by the FetchContent cache above --
-      # re-uploading and re-downloading them on every test job would balloon
-      # artifact transfer for no benefit (the test jobs never touch _deps).
+      - name: ccache statistics
+        run: ccache --show-stats
+
+      # Only what ctest needs: the binaries and the generated test lists.
+      # Objects, archives and _deps would more than double the transfer.
       - name: Upload build tree
         uses: actions/upload-artifact@v4
         with:
           name: build-${{ inputs.mode }}-gcc${{ inputs.gcc-version }}
           path: |
-            build/${{ inputs.mode }}
+            build/${{ inputs.mode }}/bin
+            build/${{ inputs.mode }}/**/CTestTestfile.cmake
             !build/${{ inputs.mode }}/_deps
           include-hidden-files: true
           retention-days: 1

@@ -1,5 +1,5 @@
 # CI image for the musl-static release build (build-static.yml) and its
-# unit/functional test jobs. See .github/workflows/job-ci-images.yml, which
+# test job. See .github/workflows/job-ci-images.yml, which
 # builds and publishes it to ghcr.io.
 #
 # alpine:3.23, not 3.22: 3.22 only carries GCC 14.2, and the floor is GCC 15.
@@ -10,8 +10,10 @@ FROM alpine:3.23
 # ninja-build. The *-static packages carry the archives a fully static link of
 # libcurl needs; pkgconf resolves them through libcurl.pc's Libs.private (see
 # third_party/CMakeLists.txt's CURL_USE_STATIC_LIBS branch).
+# ccache caches the third-party objects (build-static.yml); actions/cache needs
+# GNU tar and zstd to save them, busybox tar does not take its options.
 RUN apk add --no-cache \
-        build-base cmake ninja-build ninja-is-really-ninja git pkgconf file bats \
+        build-base ccache tar zstd cmake ninja-build ninja-is-really-ninja git pkgconf file bats \
         curl-dev curl-static \
         openssl-libs-static zlib-static nghttp2-static brotli-static \
         zstd-static libpsl-static libunistring-static libidn2-static \

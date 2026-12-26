@@ -29,6 +29,9 @@ jobs:
     permissions:
       contents: read
 
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+
     defaults:
       run:
         shell: msys2 {0}
@@ -52,6 +55,7 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-ccache
 
       - name: Show toolchain versions
         run: |
@@ -59,14 +63,40 @@ jobs:
           cmake --version | head -1
           ninja --version
 
+      # MSYS2 is a rolling release: a new GCC makes every cached object stale, so
+      # its version is part of the key.
+      - name: Toolchain key
+        id: toolchain
+        run: echo "gcc=$(g++ -dumpfullversion)" >> "$GITHUB_OUTPUT"
+
+      # A third-party object only depends on the toolchain (the key's first
+      # half) and on these files, so the entry is saved once and never needs
+      # refreshing.
+      - name: Cache third-party objects
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ steps.toolchain.outputs.gcc }}-Release-${{ hashFiles('third_party/CMakeLists.txt', 'CMakeLists.txt') }}
+          restore-keys: ccache-windows-${{ steps.toolchain.outputs.gcc }}-Release-
+
       - name: Configure
+        # CMake's default launchers, for this configure only: the suites run
+        # nested ones. ccache only helps the third-party code (over half of a
+        # build's CPU time): it does not support C++20 modules and hands cup's
+        # own sources straight to the compiler.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: cmake -B build/Release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXE_LINKER_FLAGS=-static
 
       - name: Build
         run: cmake --build build/Release
 
+      - name: ccache statistics
+        run: ccache --show-stats
+
       - name: Test
-        run: ctest --test-dir build/Release --output-on-failure
+        run: ctest --test-dir build/Release -j$(nproc) --output-on-failure
 
       # The unit suites stub run_command; this runs the real thing: cup.exe
       # adopting an existing CMake project with `cup init`, scaffolding into
