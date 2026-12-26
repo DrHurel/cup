@@ -14,6 +14,7 @@ target_sources(cmd
         Completion.cpp
         Compiler.cpp
         Thirdparty.cpp
+        Link.cpp
     PUBLIC
         FILE_SET CXX_MODULES FILES
             cmd.cppm
@@ -26,6 +27,7 @@ target_sources(cmd
             completion.cppm
             compiler.cppm
             thirdparty.cppm
+            link.cppm
             dispatch.cppm
 )
 target_compile_features(cmd PUBLIC cxx_std_23)

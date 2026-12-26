@@ -62,6 +62,14 @@ archive = $(LIBDIR)/lib$(call libname,$(1)).a
 
 lib_archives := $(foreach d,$(lib_src_dirs),$(call archive,$(d)))
 
+# A lib may use any other lib, whatever their order on the link line: a group is
+# searched until nothing new resolves. Apple's linker always does that, and has
+# no such option.
+ifneq ($(shell uname -s 2>/dev/null),Darwin)
+GROUP_BEGIN := -Wl,--start-group
+GROUP_END   := -Wl,--end-group
+endif
+
 # --- generic compile rule (source tree mirrored under $(OBJDIR)) ------------
 $(OBJDIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
@@ -79,7 +87,7 @@ $(foreach d,$(lib_src_dirs),$(eval $(call LIB_template,$(d))))
 define APP_template
 $(BINDIR)/$(notdir $(1)): $(patsubst %.cpp,$(OBJDIR)/%.o,$(wildcard $(1)/*.cpp)) $(lib_archives)
 	@mkdir -p $$(dir $$@)
-	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
+	$(CXX) $(CXXFLAGS) $(GROUP_BEGIN) $$^ $(GROUP_END) -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
 endef
 $(foreach d,$(app_dirs),$(eval $(call APP_template,$(d))))
 
@@ -89,7 +97,7 @@ app_bins := $(foreach d,$(app_dirs),$(BINDIR)/$(notdir $(d)))
 define TEST_template
 $(BINDIR)/$(basename $(notdir $(1))): $(OBJDIR)/$(basename $(1)).o $(lib_archives)
 	@mkdir -p $$(dir $$@)
-	$(CXX) $(CXXFLAGS) $$^ -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
+	$(CXX) $(CXXFLAGS) $(GROUP_BEGIN) $$^ $(GROUP_END) -o $$@ $(LDFLAGS) $(CUP_TP_LIBS)
 endef
 $(foreach s,$(test_srcs),$(eval $(call TEST_template,$(s))))
 

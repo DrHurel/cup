@@ -43,6 +43,12 @@ struct Dependency {
 
 [[nodiscard]] std::expected<void, error::Error> run_register(std::span<const std::string> args);
 
+// share_found_packages makes the packages third_party/CMakeLists.txt finds
+// visible to the whole build. find_package's targets are otherwise private to
+// the directory calling it, so nothing under src/ could link them. A file
+// written by an older cup is fixed in place; a no-op without one.
+[[nodiscard]] std::expected<void, error::Error> share_found_packages(const project::Project& proj);
+
 // resolve_dependency picks the dependency an unregister acts on: the one
 // named in args, or an interactive pick among deps when none is given.
 [[nodiscard]] std::expected<Dependency, error::Error> resolve_dependency(

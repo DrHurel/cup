@@ -45,3 +45,8 @@ target_compile_features(init_test PRIVATE cxx_std_23)
 target_link_libraries(init_test PRIVATE cmd project scaffold ui platform error test_support
                                         Catch2::Catch2WithMain)
 add_test(NAME init_test COMMAND init_test)
+
+add_executable(link_test link_test.cpp)
+target_compile_features(link_test PRIVATE cxx_std_23)
+target_link_libraries(link_test PRIVATE cmd project ui error test_support Catch2::Catch2WithMain)
+add_test(NAME link_test COMMAND link_test)

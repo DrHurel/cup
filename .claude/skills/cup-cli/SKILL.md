@@ -36,6 +36,8 @@ cup docker build [name]            build image(s); bumps the version on a change
 cup docker push [name]             push image(s) to the configured registry
 cup register                       register a third-party dependency
 cup unregister [name]              remove a third-party dependency
+cup link [target] [dep...]         make an app, lib or test depend on a lib or a third-party dependency
+cup unlink [target] [dep...]       undo a `cup link`
 cup template list                  list library-component templates
 cup template new [name]            add a project-local template
 cup completion <install|bash|zsh|fish|powershell>  install or print shell completion
@@ -61,6 +63,10 @@ cup --version, -v                  print cup's version (and build SHA, for a Git
   they wipe `build/` first and cost a full recompile.
 - **Add a dependency**: `cup register` (interactive: name, source — apt,
   cmake-download, or submodule); `cup unregister <name>` to remove.
+- **Wire targets**: `cup link <app|lib|test> <dep>...` writes the
+  `target_link_libraries` line (`dep` = a lib, a registered dependency, or a
+  CMake target such as `GTest::gtest_main`); `cup unlink` undoes it. Then
+  `import`/`#include` the dependency yourself.
 - **Docker build image**: `cup docker new` to add one, `cup docker build` to
   build/version, `cup docker push` to publish. The default image auto-updates
   its Dockerfile when apt deps change via `register`/`unregister`.
