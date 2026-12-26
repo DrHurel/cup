@@ -67,7 +67,8 @@ export namespace cmd {
 
 // scaffold_project_tree writes the files a fresh project needs beyond its
 // cup.toml marker: the root CMakeLists (or Makefile), .gitignore, the empty
-// src/{apps,libs} CMakeLists, and the default build image's Dockerfile.
+// src/{apps,libs} CMakeLists, the CI workflow running the tests under Asan and
+// Tsan, and the default build image's Dockerfile.
 [[nodiscard]] std::expected<void, error::Error> scaffold_project_tree(const project::Project& proj,
                                                                       int std, int gcc, int clang);
 

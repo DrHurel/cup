@@ -243,6 +243,18 @@ std::pair<std::string, std::span<const std::string>> parse_mode(std::span<const 
     return {"Debug", args};
 }
 
+std::string sanitizer_flags(const project::Config& cfg, std::string_view mode) {
+    const Sanitizer* sanitizer = find_sanitizer(mode);
+    if (sanitizer == nullptr) {
+        return {};
+    }
+    std::string flags(sanitizer->flags);
+    if (sanitizer->mode == "Asan" && cfg.uses_modules()) {
+        flags += std::format(" {}", kModulesUbsanTrap);
+    }
+    return flags;
+}
+
 std::filesystem::path build_dir(const project::Project& proj, std::string_view mode) {
     return proj.path("build", mode);
 }
@@ -258,10 +270,7 @@ std::expected<void, error::Error> configure(const project::Project& proj, std::s
     };
     if (const Sanitizer* sanitizer = find_sanitizer(mode); sanitizer != nullptr) {
         const std::string_view config = sanitizer->cmake_config;
-        std::string flags(sanitizer->flags);
-        if (sanitizer->mode == "Asan" && proj.config.uses_modules()) {
-            flags += std::format(" {}", kModulesUbsanTrap);
-        }
+        const std::string flags = sanitizer_flags(proj.config, mode);
         args.push_back(std::format("-DCMAKE_C_FLAGS_{}={}", config, flags));
         args.push_back(std::format("-DCMAKE_CXX_FLAGS_{}={}", config, flags));
         // A C++-only project never reads the C flags; that is no mistake.
