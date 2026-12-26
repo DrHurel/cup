@@ -3,20 +3,21 @@
 # and modules_build_run.bats both exercise build_tool="cmake" fixtures, so
 # make_build (Build.cpp), the Make branches of Add.cpp/Thirdparty.cpp, and
 # the discovery-based Makefile itself had zero functional coverage before
-# this file. fixture-make/'s Makefile is a byte-for-byte copy of
-# templates/make/project/Makefile.tmpl rendered at cpp_standard=17 (the
-# fixture's std, matching what `cup new` would actually produce for this
-# cup.toml) -- it discovers apps/libs/tests by *path*, so `cup add`
+# this file. The project's Makefile is templates/make/project/Makefile.tmpl
+# itself, rendered by setup() at the fixture's cpp_standard=17 -- what `cup new`
+# would produce for this cup.toml. It discovers apps/libs/tests by *path*, so `cup add`
 # deliberately writes no build-file wiring under Make (see Add.cpp's "Under
 # Make the root Makefile discovers ... by path" comments) and this suite
 # checks that discovery, not any generated wiring.
 : "${CUP_BIN:=${BATS_TEST_DIRNAME}/../../../build/Debug/bin/cup}"
 FIXTURE="${BATS_TEST_DIRNAME}/fixture-make"
+MAKEFILE_TMPL="${BATS_TEST_DIRNAME}/../../../templates/make/project/Makefile.tmpl"
 
 setup() {
     PROJECT_DIR="${BATS_TEST_TMPDIR}/project"
     cp -R "$FIXTURE" "$PROJECT_DIR"
     cd "$PROJECT_DIR"
+    sed 's/{{std_number}}/17/g' "$MAKEFILE_TMPL" > Makefile
 }
 
 @test "add app, build, test, run, and clean a real Make project end to end" {
@@ -82,4 +83,17 @@ setup() {
     run bash -c "printf 'y\n' | '$CUP_BIN' unregister foopkg"
     [ "$status" -eq 0 ]
     ! grep -q '# cup-apt: foopkg' third_party/third_party.mk
+}
+
+@test "editing a lib header recompiles the sources that include it (Make)" {
+    bash -c "printf 'mylib\n\n\n' | '$CUP_BIN' add lib" >/dev/null
+    run "$CUP_BIN" build
+    [ "$status" -eq 0 ]
+
+    sleep 1 # so the edit is newer than the objects even with 1 s timestamps
+    # The error is only seen if Mylib.cpp, itself unchanged, is compiled again.
+    echo '#error "header change was seen"' >> src/libs/mylib/Mylib.h
+    run "$CUP_BIN" build
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"header change was seen"* ]]
 }

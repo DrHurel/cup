@@ -455,9 +455,20 @@ families, `modules` and `headers`, chosen automatically from the project's
 standard. A project can add its own kind — or override a built-in — by dropping a
 directory of the same shape into `.cup/templates/<kind>/`; `cup template new`
 copies a built-in there to start from. A modules library kind needs a
-`source.cppm.tmpl` and a `CMakeLists.txt.tmpl`; a headers kind uses
-`source.h.tmpl` + `source.cpp.tmpl`. Placeholders use `{{name}}` syntax (`name`,
-`filename`, `module`, `symbol`, `namespace`, `module_import`).
+`source.cppm.tmpl` and a `CMakeLists.txt.tmpl`; a headers kind needs a
+`CMakeLists.txt.tmpl` (CMake projects) and either `source.h.tmpl` +
+`source.cpp.tmpl` (compiled) or `source.hpp.tmpl` (header-only).
+
+Placeholders use `{{name}}` syntax; one that has no value in a given file is an
+error, not an empty string:
+
+| File | Placeholders |
+|---|---|
+| library sources | `symbol`, `namespace`; plus `module` (modules) or `header` (`source.cpp.tmpl`) |
+| library `CMakeLists.txt.tmpl` | `name`; plus `symbol` (headers) |
+| `app` | source: `name`, `namespace`, `hello`; `CMakeLists.txt.tmpl`: `name`, `filename` |
+| `test` | `name`, `namespace`, `module_import` |
+| all of the above | `std_number`, `std_lib`; plus `std_prelude`, `std_import` (modules) |
 
 ## Toolchain requirements
 
@@ -476,7 +487,8 @@ Requirements scale with the standard you pick:
   against whichever CMake actually builds it. A CMake release outside cup's
   known table (see `import_std_gate_uuid` in `src/libs/cmd/Build.cpp`)
   fails with a clear error instead of CMake's cryptic `CXX_MODULE_STD` one.
-- **C++11/14/17** have no special requirements beyond a conforming compiler.
+- **C++11/14/17** need **CMake ≥ 3.23** (header `FILE_SET`s) with the CMake
+  build system, and nothing beyond a conforming compiler with Make.
 
 `import std;` is opt-in, set explicitly per project:
 
@@ -487,7 +499,16 @@ std_module = true
 
 in `cup.toml` switches `cup add`'s C++23 sources from the default `module;` +
 `#include <print>` global module fragment to `import std;`, and raises the
-project's requirements to CMake ≥ 3.30 / GCC 15 as above. Leave `std_module`
+project's requirements to CMake ≥ 3.30 / GCC 15 as above. An existing root
+`CMakeLists.txt` is not rewritten: replace its `cmake_minimum_required` line
+with these two, which must come before `project()`:
+
+```cmake
+cmake_minimum_required(VERSION 3.30)
+set(CMAKE_CXX_MODULE_STD ON)
+```
+
+Leave `std_module`
 out (or set it `false`) and every standard, C++23 included, scaffolds without
 `import std;` — the same **CMake 3.28 / GCC 14** requirements C++20 modules
 have. `cup new` has no prompt for it yet, so opt in by hand; cup's own

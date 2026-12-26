@@ -5,6 +5,15 @@ export namespace {{namespace}} {
 class {{symbol}} {
 public:
     virtual ~{{symbol}}() = default;
+
+    // Used through pointers and references: copying one would slice it.
+    {{symbol}}(const {{symbol}}&) = delete;
+    {{symbol}}& operator=(const {{symbol}}&) = delete;
+    {{symbol}}({{symbol}}&&) = delete;
+    {{symbol}}& operator=({{symbol}}&&) = delete;
+
+protected:
+    {{symbol}}() = default;
 };
 
 }  // namespace {{namespace}}
