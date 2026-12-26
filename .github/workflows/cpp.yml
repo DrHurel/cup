@@ -22,8 +22,8 @@ name: C++ CI
 #
 # The graph (every Linux job also needs `images`):
 #
-#   coverage ──────────────────────────────┬──> sonarcloud ──> deploy-pages (main push only)
-#   architecture (*) ──────────────────────────────────────> deploy-pages (main push only)
+#   coverage ──────────────────────────────┬──> sonarcloud (*) ──> site (*)
+#   architecture (*) ──────────────────────────────────────────> site (*) ──> deploy-pages (main push only)
 #   build-debug ──┬──> tests-debug          │
 #                 └──> sanitizers-asan / sanitizers-tsan (*)
 #   build-release (*) ──> tests-release ───────> release-main (main push only)
@@ -70,6 +70,7 @@ on:
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
       - 'devtools/architecture.py'
+      - 'devtools/site_nav.py'
   pull_request:
     # ready_for_review is not a default type: without it, the jobs gated on
     # the draft flag stay skipped until the next push.
@@ -86,6 +87,7 @@ on:
       - '.github/workflows/build-static.yml'
       - 'docker/ci/**'
       - 'devtools/architecture.py'
+      - 'devtools/site_nav.py'
   workflow_dispatch:
 
 concurrency:
@@ -300,9 +302,18 @@ jobs:
       contents: read
       packages: read
 
+  # Both pages in one site, with the navigation menu. On PRs too, for the same
+  # reason as `architecture`.
+  site:
+    needs: [sonarcloud, architecture]
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/job-site.yml
+    permissions:
+      contents: read
+
   # --- main-push only, regardless of draft (drafts don't merge to main) --
   deploy-pages:
-    needs: [sonarcloud, architecture]
+    needs: site
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     uses: ./.github/workflows/job-deploy-pages.yml
     permissions:

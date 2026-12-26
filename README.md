@@ -167,6 +167,7 @@ the CMakeLists under `src/tests/`); every other Catch2 suite runs there, with
 - `./devtools/docker-build.sh` — build the `cup-dev` utility image
 - `./devtools/architecture.py` — generate the architecture page CI publishes
   (needs Graphviz)
+- `./devtools/site_nav.py` — add the navigation menu to the pages CI publishes
 
 ## Docker build images
 

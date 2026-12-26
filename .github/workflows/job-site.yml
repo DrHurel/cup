@@ -1,0 +1,44 @@
+name: Assemble site
+
+# Reusable: assembles the site job-deploy-pages.yml publishes — the gcovr HTML
+# report job-sonarcloud.yml generated, at the root, and the page
+# job-architecture.yml generated, under architecture/ — and adds the
+# navigation menu to every page (devtools/site_nav.py).
+#
+# Runs on PRs too, where the site is not published but can be downloaded from
+# the run's `github-pages` artifact.
+
+on:
+  workflow_call: {}
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download coverage report
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage
+          path: site
+
+      - name: Download architecture page
+        uses: actions/download-artifact@v4
+        with:
+          name: architecture
+          path: site/architecture
+
+      - name: Add the navigation menu
+        run: python3 devtools/site_nav.py site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site

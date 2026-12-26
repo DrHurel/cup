@@ -1,7 +1,7 @@
 name: Architecture page
 
 # Reusable: generates the architecture page (devtools/architecture.py) that
-# job-deploy-pages.yml publishes next to the coverage report. The page comes
+# job-site.yml puts next to the coverage report. The page comes
 # from the sources' module/import declarations and from CMake's own target
 # graph, so nothing in it is maintained by hand.
 #
