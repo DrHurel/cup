@@ -66,9 +66,11 @@ archive = $(LIBDIR)/lib$(call libname,$(1)).a
 lib_archives := $(foreach d,$(lib_src_dirs),$(call archive,$(d)))
 
 # --- generic compile rule (source tree mirrored under $(OBJDIR)) ------------
+# -MMD -MP writes a .d file next to each object listing the headers it included,
+# so editing a header recompiles every source that uses it.
 $(OBJDIR)/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
 
 # --- per-lib archive rules --------------------------------------------------
 define LIB_template
@@ -97,6 +99,9 @@ endef
 $(foreach s,$(test_srcs),$(eval $(call TEST_template,$(s))))
 
 test_bins := $(foreach s,$(test_srcs),$(BINDIR)/$(basename $(notdir $(s)))$(EXE))
+
+# --- header dependencies recorded by previous compiles ----------------------
+-include $(shell find $(OBJDIR) -name '*.d' 2>/dev/null)
 
 # --- phony targets ----------------------------------------------------------
 .PHONY: all test clean

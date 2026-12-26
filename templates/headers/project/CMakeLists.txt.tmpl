@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.16)
+# The libraries list their headers in a FILE_SET, which needs CMake >= 3.23.
+cmake_minimum_required(VERSION 3.23)
 
 project({{name}} VERSION 0.1.0 LANGUAGES C CXX)
 
@@ -6,6 +7,8 @@ project({{name}} VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD {{standard}})
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Standard C++ (-std=c++NN), not the compiler's dialect (-std=gnu++NN).
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Emit compile_commands.json so external tooling (clangd, clang-tidy, sonar) can
 # see exactly how each translation unit is compiled.

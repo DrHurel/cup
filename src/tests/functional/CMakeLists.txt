@@ -18,6 +18,10 @@ add_test(NAME interactive_signal_test COMMAND interactive_signal_test)
 if(BATS_EXECUTABLE)
   add_test(NAME functional_dispatch
            COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/dispatch.bats")
+  add_test(NAME functional_templates
+           COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/templates.bats")
+  set_tests_properties(functional_templates PROPERTIES
+                       ENVIRONMENT "CUP_BIN=$<TARGET_FILE:cup>")
   add_test(NAME functional_build_run
            COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/build_run.bats")
   add_test(NAME functional_modules_build_run
