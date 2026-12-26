@@ -75,6 +75,21 @@ void key_bool(std::string& out, std::string_view indent, std::string_view key, b
     out += std::format("{}{} = {}\n", indent, key, value);
 }
 
+void link_table(std::string& out, const LinkConfig& link) {
+    if (link.empty()) {
+        return;
+    }
+    out += "\n[link]\n";
+    const auto key = [&out](std::string_view name, const std::optional<Linkage>& linkage) {
+        if (linkage.has_value()) {
+            key_string(out, "  ", name, to_string(*linkage));
+        }
+    };
+    key("apps", link.apps);
+    key("libs", link.libs);
+    key("dependencies", link.dependencies);
+}
+
 template <typename T>
 [[nodiscard]] std::expected<std::optional<T>, error::Error> field(const toml::table& tbl,
                                                                   std::string_view key) {
@@ -129,7 +144,7 @@ template <typename T, typename Field>
             out = parse_linkage(*text);
             if (!out.has_value()) {
                 return std::unexpected(error::Error(
-                    std::format("link.{} \"{}\": want \"static\" or \"dynamic\"", key, *text)));
+                    std::format(R"(link.{} "{}": want "static" or "dynamic")", key, *text)));
             }
             return {};
         });
@@ -239,18 +254,7 @@ std::string to_toml(const Config& cfg) {
         }
     }
 
-    if (!cfg.link.empty()) {
-        out += "\n[link]\n";
-        if (cfg.link.apps.has_value()) {
-            key_string(out, "  ", "apps", to_string(*cfg.link.apps));
-        }
-        if (cfg.link.libs.has_value()) {
-            key_string(out, "  ", "libs", to_string(*cfg.link.libs));
-        }
-        if (cfg.link.dependencies.has_value()) {
-            key_string(out, "  ", "dependencies", to_string(*cfg.link.dependencies));
-        }
-    }
+    link_table(out, cfg.link);
 
     if (!cfg.docker.empty()) {
         out += "\n[docker]\n";

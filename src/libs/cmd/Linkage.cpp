@@ -125,7 +125,7 @@ std::expected<void, error::Error> write_link_file(const std::filesystem::path& p
 // [link] existed.
 void warn_pinned_libs(const project::Project& proj, const std::filesystem::path& dir) {
     static const std::regex kPinned(R"(^\s*add_library\(\s*(\S+)\s+STATIC\b)");
-    for (const auto& sub : scaffold::list_subdirs(dir)) {
+    for (const std::filesystem::path sub : scaffold::list_subdirs(dir)) {
         const std::filesystem::path cmake = dir / sub / "CMakeLists.txt";
         const auto lines = scaffold::read_file_lines(cmake).value_or(std::vector<std::string>{});
         for (const auto& line : lines) {
@@ -144,12 +144,14 @@ void warn_pinned_libs(const project::Project& proj, const std::filesystem::path&
 std::expected<std::vector<std::string>, error::Error> take_link_options(
     std::span<const std::string> args, project::LinkConfig& link) {
     std::vector<std::string> rest;
-    for (std::size_t i = 0; i < args.size(); ++i) {
+    std::size_t i = 0;
+    while (i < args.size()) {
         const std::string_view arg = args[i];
         if (arg == "--") {
             rest.insert(rest.end(), args.begin() + static_cast<std::ptrdiff_t>(i), args.end());
             break;
         }
+        ++i;
         const auto eq = arg.find('=');
         const std::string_view flag = arg.substr(0, eq);
         if (flag != "--apps" && flag != "--libs" && flag != "--dependencies") {
@@ -159,8 +161,9 @@ std::expected<std::vector<std::string>, error::Error> take_link_options(
         std::string_view value;
         if (eq != std::string_view::npos) {
             value = arg.substr(eq + 1);
-        } else if (i + 1 < args.size()) {
-            value = args[++i];
+        } else if (i < args.size()) {
+            value = args[i];
+            ++i;
         } else {
             return std::unexpected(error::Error(std::format("{} needs a value", flag)));
         }
@@ -178,7 +181,7 @@ std::expected<void, error::Error> check_link(const project::LinkConfig& link) {
     const auto conflict = [](std::string_view kind) {
         return std::unexpected(error::Error(std::format(
             "static apps cannot use dynamic {0}: a fully static executable loads no shared "
-            "library. Choose {0} = \"static\" or apps = \"dynamic\" (cup.toml's [link], or "
+            R"(library. Choose {0} = "static" or apps = "dynamic" (cup.toml's [link], or )"
             "--{0}/--apps)",
             kind)));
     };
@@ -263,10 +266,10 @@ std::expected<std::vector<std::string>, error::Error> make_link_args(const proje
     add(kMakeDepsVar, link.dependencies);
 
     // Static libs, dynamic apps and dynamic dependencies are what any Makefile of cup's does already.
-    const bool needs_support = is(link.apps, project::Linkage::kStatic) ||
-                               is(link.libs, project::Linkage::kDynamic) ||
-                               is(link.dependencies, project::Linkage::kStatic);
-    if (needs_support) {
+    if (const bool needs_support = is(link.apps, project::Linkage::kStatic) ||
+                                   is(link.libs, project::Linkage::kDynamic) ||
+                                   is(link.dependencies, project::Linkage::kStatic);
+        needs_support) {
         const auto lines = scaffold::read_file_lines(proj.path("Makefile"))
                                .value_or(std::vector<std::string>{});
         bool supported = false;

@@ -118,11 +118,12 @@ enum class Linkage { kStatic, kDynamic };
 }
 
 [[nodiscard]] constexpr std::optional<Linkage> parse_linkage(std::string_view text) {
-    if (text == to_string(Linkage::kStatic)) {
-        return Linkage::kStatic;
+    using enum Linkage;
+    if (text == to_string(kStatic)) {
+        return kStatic;
     }
-    if (text == to_string(Linkage::kDynamic)) {
-        return Linkage::kDynamic;
+    if (text == to_string(kDynamic)) {
+        return kDynamic;
     }
     return std::nullopt;
 }
