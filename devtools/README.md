@@ -17,6 +17,8 @@ Helper scripts for building, testing, and packaging the `cup` CLI.
 - `python3 devtools/architecture.py <targets.dot> <output-dir>` — generate the
   architecture page CI publishes, from the sources' module imports and the
   target graph `cmake --graphviz=<targets.dot>` writes; needs Graphviz
+- `python3 devtools/site_nav.py <site-dir>` — add the navigation menu to every
+  page of the assembled site; a new page is listed in the script's `PAGES`
 
 ## Docker utility image
 

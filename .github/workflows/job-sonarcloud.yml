@@ -101,7 +101,7 @@ jobs:
       #
       # --html-details also lands a browsable per-file report in site/ — the
       # same gcovr run and .gcda data that feeds Sonar, reused rather than
-      # captured twice; job-deploy-pages.yml publishes it.
+      # captured twice; job-site.yml puts it in the published site.
       #
       # The extra `.*/catch2/.*` exclude is only load-bearing for that HTML
       # report: unlike --sonarqube (pure line/branch counts), --html-details

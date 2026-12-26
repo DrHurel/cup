@@ -1,10 +1,9 @@
 name: Deploy site
 
-# Reusable: publishes to GitHub Pages the gcovr HTML report job-sonarcloud.yml
-# generated, at the site's root, and the page job-architecture.yml generated,
-# under architecture/. The call site (cpp.yml) restricts this to pushes on main —
-# a PR's coverage is worth generating (SonarCloud reads it) but not worth
-# publishing over the current site.
+# Reusable: publishes to GitHub Pages the site job-site.yml assembled. The call
+# site (cpp.yml) restricts this to pushes on main — a PR's site is worth
+# assembling (it checks the generation) but not worth publishing over the
+# current one.
 
 on:
   workflow_call: {}
@@ -22,23 +21,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
-      - name: Download coverage report
-        uses: actions/download-artifact@v4
-        with:
-          name: coverage
-          path: site
-
-      - name: Download architecture page
-        uses: actions/download-artifact@v4
-        with:
-          name: architecture
-          path: site/architecture
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
