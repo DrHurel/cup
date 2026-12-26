@@ -30,6 +30,8 @@ export namespace posix_backend {
                                                             std::span<const std::string> args);
 [[nodiscard]] std::expected<std::string, error::Error> capture_command(
     const std::filesystem::path& dir, std::string_view name, std::span<const std::string> args);
+[[nodiscard]] std::expected<int, error::Error> run_shell_command(
+    const std::filesystem::path& dir, std::string_view command, std::span<const std::string> args);
 
 // libcurl (Http.cpp).
 [[nodiscard]] std::expected<std::string, error::Error> http_get(std::string_view url);

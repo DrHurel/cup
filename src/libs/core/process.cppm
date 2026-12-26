@@ -40,4 +40,21 @@ export namespace core {
     return capture_command_func()(dir, name, args);
 }
 
+// run_shell_command_func is run_shell_command's seam, overridable in tests
+// the same way run_command_func is.
+[[nodiscard]] RunShellCommandFunc& run_shell_command_func() {
+    return services().run_shell_command;
+}
+
+// run_shell_command runs a command line through the platform's shell (sh on
+// POSIX, cmd.exe on Windows) from dir with inherited stdio, and returns its
+// exit status — a non-zero one is a result here, not an error; only a shell
+// that can't start is. args are appended to the command quoted, so each one
+// reaches the program as a single argument whatever characters it holds.
+[[nodiscard]] std::expected<int, error::Error> run_shell_command(
+    const std::filesystem::path& dir, std::string_view command,
+    std::span<const std::string> args) {
+    return run_shell_command_func()(dir, command, args);
+}
+
 }

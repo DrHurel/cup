@@ -13,6 +13,7 @@ module;
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 module posix;
 
@@ -205,6 +206,37 @@ std::expected<std::string, error::Error> capture_command(const std::filesystem::
         return std::unexpected(*std::move(err));
     }
     return std::move(outcome->output);
+}
+
+// The arguments travel as the shell's own positional parameters ("$@"), never
+// spliced into the script text, so none of them is ever parsed as shell code.
+std::expected<int, error::Error> run_shell_command(const std::filesystem::path& dir,
+                                                   std::string_view command,
+                                                   std::span<const std::string> args) {
+    std::string script(command);
+    if (!args.empty()) {
+        // A trailing newline (a multi-line TOML string ends with one) would
+        // turn "$@" into a command of its own.
+        script.erase(script.find_last_not_of(" \t\r\n") + 1);
+        script += R"( "$@")";
+    }
+    std::vector<std::string> shell_args{"-c", std::move(script), "sh"};
+    shell_args.insert(shell_args.end(), args.begin(), args.end());
+
+    auto argv = build_argv("sh", shell_args);
+    const auto outcome = spawn(dir, argv.argv, /*capture_output=*/false);
+    if (!outcome.has_value()) {
+        return std::unexpected(outcome.error());
+    }
+    if (outcome->exec_failed) {
+        return std::unexpected(error::Error(
+            std::format("starting sh in {}: {}", dir.string(), std::strerror(outcome->child_errno))));
+    }
+    if (WIFSIGNALED(outcome->status)) {
+        // The status a shell itself reports for a signalled child.
+        return 128 + WTERMSIG(outcome->status);
+    }
+    return WEXITSTATUS(outcome->status);
 }
 
 }

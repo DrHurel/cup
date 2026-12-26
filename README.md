@@ -209,6 +209,7 @@ cup run [MODE] [app] [-- args]     build then run an app
 cup test [MODE]                    build then run the test suite (ctest)
 cup retest [MODE]                  wipe build/ then run the test suite
 cup clean                          remove the build/ directory
+cup task [name] [args...]          list the tasks cup.toml declares, or run one
 cup compiler                       show the project's minimum compiler versions
 cup compiler set <gcc|clang> <v>   change a floor (docker-verified before commit)
 cup compiler verify                compile the project in the build image
@@ -268,6 +269,40 @@ CMake on the runner.
 - **Static linking** (`-static`) isn't supported by the sanitizers.
 - **Windows** is untested: the sanitizers need runtime libraries that MSYS2's
   GCC may not ship. Alpine's GCC has none.
+
+## Project tasks
+
+A project's own commands (lint, docs, scripts...) can live in its `cup.toml`,
+one `[[task]]` each:
+
+```toml
+[[task]]
+  name = "lint"
+  command = "clang-tidy -p build/Debug src/apps/*/*.cpp"
+  description = "run clang-tidy on the apps"
+
+[[task]]
+  name = "docs"
+  command = "doxygen Doxyfile"
+```
+
+```sh
+cup task                      # list the tasks and their descriptions
+cup task lint                 # run one
+cup task lint --fix           # extra arguments are appended to the command
+```
+
+- `name` and `command` are required, `description` is optional. A name is made
+  of letters, digits, `.`, `_` and `-` (not first), and is declared once.
+- The command runs from the project root, in the platform's shell (`sh`, or
+  `cmd.exe` on Windows). Its output is shown as is, and cup exits with its
+  exit code.
+- Extra arguments go at the very end of the command, each kept as one argument
+  whatever it contains.
+- A task may be named like a built-in command: `cup task build` runs the task,
+  `cup build` still builds the project.
+- Shell completion offers the current project's task names after `cup task`
+  (run `cup completion install` again if you installed it with an older cup).
 
 ## Adopting an existing project
 
@@ -396,7 +431,7 @@ single service (`run_command_func()` etc.).
 | `tmpl` | `:corpus`, `:resolve` | Built-in template corpus and template-path resolution for `cup add`/`cup template`. |
 | `ui` | `:io`, `:color`, `:prompt`, `:select` | Terminal UI toolkit: colored output, prompts, and interactive selection. |
 | `scaffold` | `:naming`, `:std`, `:render`, `:cmake`, `:compiler`, `:releases`, `:dockerhub` | Generates project/component files — naming conventions, CMake, Dockerfiles, compiler/toolchain setup, and GitHub release lookups. |
-| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
+| `cmd` | `:build`, `:docker`, `:new_project`, `:init`, `:add`, `:template_cmd`, `:completion`, `:compiler`, `:thirdparty`, `:task`, `:dispatch` | One partition per CLI subcommand (`cup build`, `cup new`, `cup add`, ...), plus `:dispatch` which routes parsed arguments to them. |
 
 ### Runtime flow: `cup new`
 

@@ -24,7 +24,7 @@ struct Command {
 // run_main is cup's whole CLI entry point: help/no-args prints usage, an
 // unknown command prints usage after an error, and a dispatched command's
 // error is reported as "aborted." (ui.ErrAbort's equivalent) or "error: ...".
-// Returns the process exit code. Kept here (not in main.cpp) so it is
+// Returns the process exit code: 1 on an error, or a failed task's own code. Kept here (not in main.cpp) so it is
 // reachable from Catch2 like everything else in the port — main.cpp is a
 // three-line shim over this.
 [[nodiscard]] int run_main(std::span<const std::string> args);

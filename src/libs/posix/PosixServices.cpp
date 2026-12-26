@@ -19,6 +19,7 @@ Services make_platform_services() {
     return Services{
         .run_command = &posix_backend::run_command,
         .capture_command = &posix_backend::capture_command,
+        .run_shell_command = &posix_backend::run_shell_command,
         .http_get = &posix_backend::http_get,
         .is_tty = &posix_backend::is_tty,
         .enter_raw_mode = &posix_backend::enter_raw_mode,

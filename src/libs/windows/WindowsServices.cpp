@@ -19,6 +19,7 @@ Services make_platform_services() {
     return Services{
         .run_command = &windows::run_command,
         .capture_command = &windows::capture_command,
+        .run_shell_command = &windows::run_shell_command,
         .http_get = &windows::http_get,
         .is_tty = &windows::is_tty,
         .enter_raw_mode = &windows::enter_raw_mode,

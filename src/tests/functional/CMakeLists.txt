@@ -39,9 +39,11 @@ if(BATS_EXECUTABLE)
     set_tests_properties(functional_sanitizers_${fixture} PROPERTIES
                          ENVIRONMENT "CUP_BIN=$<TARGET_FILE:cup>;CUP_FIXTURE=${fixture}")
   endforeach()
+  add_test(NAME functional_task
+           COMMAND ${BATS_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/task.bats")
   set_tests_properties(functional_dispatch functional_build_run functional_modules_build_run
                        functional_make_build_run functional_thirdparty functional_completion
-                       functional_init functional_sanitizers_workflow
+                       functional_init functional_sanitizers_workflow functional_task
                        PROPERTIES
                        ENVIRONMENT "CUP_BIN=$<TARGET_FILE:cup>")
 else()

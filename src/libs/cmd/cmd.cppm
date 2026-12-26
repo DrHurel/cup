@@ -22,6 +22,7 @@ export import :template_cmd;
 export import :completion;
 export import :compiler;
 export import :thirdparty;
+export import :task;
 export import :dispatch;
 
 // cmd's Library: everything cup's commands are built from. run_main

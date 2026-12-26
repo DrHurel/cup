@@ -2,6 +2,8 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -105,6 +107,47 @@ TEST_CASE("run_command and capture_command run the child in dir", "[process]") {
     REQUIRE(std::filesystem::equivalent(printed, dir.path()));
 }
 
+TEST_CASE("run_shell_command returns the command's own exit status", "[process][shell]") {
+    const std::vector<std::string> none;
+    REQUIRE(core::run_shell_command(here(), "exit 0", none) == 0);
+    REQUIRE(core::run_shell_command(here(), "exit 42", none) == 42);
+    const std::string helper = "\"" + std::string(kHelper) + "\"";
+    REQUIRE(core::run_shell_command(here(), helper + " exit",
+                                    std::vector<std::string>{"9"}) == 9);
+}
+
+TEST_CASE("run_shell_command runs in dir and appends each argument unchanged",
+          "[process][shell]") {
+    // Everything a shell could act on: sh's $ and backquotes, cmd's % and ^,
+    // the operators both have, quotes and spaces.
+    const std::vector<std::string> args{
+        "plain", "with space", R"(say "hi")", "it's", "$HOME", "`id`", "$(id)", "%PATH%",
+        "a&b",   "a|b",        "a>b",         "a;b",  "^",     "*",    "",      R"(C:\my dir\)",
+    };
+    const TempDir dir;
+    // The redirection comes first so the appended arguments still reach the
+    // helper; the trailing newline is what a multi-line TOML string ends with.
+    const std::string command = "\"" + std::string(kHelper) + "\" args > out.txt\n";
+    REQUIRE(core::run_shell_command(dir.path(), command, args) == 0);
+
+    std::ifstream in(dir.path() / "out.txt");
+    std::string got{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::erase(got, '\r');
+    std::string expected;
+    for (const auto& arg : args) {
+        expected += "<" + arg + ">\n";
+    }
+    REQUIRE(got == expected);
+}
+
+TEST_CASE("run_shell_command reports a working directory it cannot enter", "[process][shell]") {
+    const TempDir dir;
+    const std::vector<std::string> none;
+    const auto result = core::run_shell_command(dir.path() / "missing", "exit 0", none);
+    REQUIRE_FALSE(result.has_value());
+    REQUIRE(result.error().message().contains("starting"));
+}
+
 TEST_CASE("a missing program or working directory is an error, not a crash", "[process]") {
     const std::vector<std::string> none;
     REQUIRE_FALSE(core::run_command(here(), "cup-no-such-program-xyz", none).has_value());
@@ -140,6 +183,7 @@ TEST_CASE("the platform's services file injects every service", "[services]") {
     const auto& s = core::services();
     REQUIRE(static_cast<bool>(s.run_command));
     REQUIRE(static_cast<bool>(s.capture_command));
+    REQUIRE(static_cast<bool>(s.run_shell_command));
     REQUIRE(static_cast<bool>(s.http_get));
     REQUIRE(static_cast<bool>(s.is_tty));
     REQUIRE(static_cast<bool>(s.enter_raw_mode));

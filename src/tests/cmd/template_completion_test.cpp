@@ -250,8 +250,17 @@ TEST_CASE("bash/zsh/fish completions carry the dynamic command, category, and mo
     REQUIRE(fish.find("__fish_seen_subcommand_from add") != std::string::npos);
     REQUIRE(bash.find("init) COMPREPLY=( $(compgen -W \"--std --build-tool\"") != std::string::npos);
     REQUIRE(zsh.find("init) compadd -- --std --build-tool;;") != std::string::npos);
-    REQUIRE(fish.find("__fish_seen_subcommand_from init' -a '--std --build-tool'") !=
-            std::string::npos);
+    REQUIRE(fish.find("__fish_seen_subcommand_from init; and not __fish_seen_subcommand_from "
+                      "task' -a '--std --build-tool'") != std::string::npos);
+}
+
+TEST_CASE("every completion script asks cup for the project's task names", "[cmd][completion]") {
+    for (const auto* shell : {"bash", "zsh", "fish", "powershell"}) {
+        INFO(shell);
+        const auto script = cmd::script_for(shell);
+        REQUIRE(script.has_value());
+        REQUIRE(script->contains("cup task --names"));
+    }
 }
 
 TEST_CASE("the PowerShell completion carries the same lists as bash/zsh/fish",

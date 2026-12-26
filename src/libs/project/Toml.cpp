@@ -149,6 +149,64 @@ template <typename T, typename Field>
     });
 }
 
+// Task names are restricted to characters no shell treats specially: the
+// completion scripts feed them to the shell (bash's `compgen -W` even expands
+// its word list). A leading '-' is kept for options.
+[[nodiscard]] bool valid_task_name(std::string_view name) {
+    constexpr std::string_view kAllowed =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+    return !name.empty() && name.front() != '-' &&
+           name.find_first_not_of(kAllowed) == std::string_view::npos;
+}
+
+[[nodiscard]] std::expected<Task, error::Error> check_task(Task task) {
+    if (!valid_task_name(task.name)) {
+        return std::unexpected(error::Error(std::format(
+            "task name \"{}\": use letters, digits, '.', '_' and '-' (not first)", task.name)));
+    }
+    if (task.command.find_first_not_of(" \t\r\n") == std::string::npos) {
+        return std::unexpected(error::Error(std::format("task \"{}\" has no command", task.name)));
+    }
+    return task;
+}
+
+[[nodiscard]] std::expected<Task, error::Error> read_task(const toml::node& node) {
+    const auto* entry = node.as_table();
+    if (entry == nullptr) {
+        return std::unexpected(error::Error("task entries must be tables"));
+    }
+    Task task;
+    return bind<std::string>(*entry, "name", task.name)
+        .and_then([entry, &task] { return bind<std::string>(*entry, "command", task.command); })
+        .and_then(
+            [entry, &task] { return bind<std::string>(*entry, "description", task.description); })
+        .and_then([&task] { return check_task(std::move(task)); });
+}
+
+[[nodiscard]] std::expected<void, error::Error> read_tasks(const toml::table& tbl,
+                                                           std::vector<Task>& out) {
+    const auto* node = tbl.get("task");
+    if (node == nullptr) {
+        return {};
+    }
+    const auto* entries = node->as_array();
+    if (entries == nullptr) {
+        return std::unexpected(error::Error("task must be an array of tables ([[task]])"));
+    }
+    auto tasks = error::collect<Task>(*entries, read_task);
+    if (!tasks.has_value()) {
+        return std::unexpected(std::move(tasks).error());
+    }
+    for (auto it = tasks->begin(); it != tasks->end(); ++it) {
+        if (std::ranges::find(tasks->begin(), it, it->name, &Task::name) != it) {
+            return std::unexpected(
+                error::Error(std::format("task \"{}\" is declared twice", it->name)));
+        }
+    }
+    out = *std::move(tasks);
+    return {};
+}
+
 [[nodiscard]] std::optional<std::string> read_file(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
@@ -228,6 +286,15 @@ std::string to_toml(const Config& cfg) {
         }
     }
 
+    for (const auto& task : cfg.tasks) {
+        out += "\n[[task]]\n";
+        key_string(out, "  ", "name", task.name);
+        key_string(out, "  ", "command", task.command);
+        if (!task.description.empty()) {
+            key_string(out, "  ", "description", task.description);
+        }
+    }
+
     return out;
 }
 
@@ -244,6 +311,7 @@ std::expected<Config, error::Error> parse_config(std::string_view text) {
                 [&tbl, &cfg] { return bind<std::string>(tbl, "build_tool", cfg.build_tool); })
             .and_then([&tbl, &cfg] { return read_compiler(tbl, cfg.compiler); })
             .and_then([&tbl, &cfg] { return read_docker(tbl, cfg.docker); })
+            .and_then([&tbl, &cfg] { return read_tasks(tbl, cfg.tasks); })
             .transform([&cfg] { return std::move(cfg); });
     });
 }

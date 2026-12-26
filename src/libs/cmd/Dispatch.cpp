@@ -21,7 +21,7 @@ import ui;
 namespace cmd {
 
 std::span<const Command> commands() {
-    static const std::array<Command, 16> table{{
+    static const std::array<Command, 17> table{{
         {"new", "create a new C++ project", &run_new},
         {"init", "turn the current directory's project into a cup project", &run_init},
         {"add", "scaffold an app, lib, or test (interactive)", &run_add},
@@ -32,6 +32,7 @@ std::span<const Command> commands() {
         {"test", "build then run the test suite [MODE]", &run_test},
         {"retest", "wipe build/ then run the test suite [MODE]", &run_retest},
         {"clean", "remove the build/ directory", &run_clean},
+        {"task", "list or run the tasks declared in cup.toml [name] [args]", &run_task},
         {"template", "list or add project-local templates <list|new>", &run_template},
         {"completion", "install or print shell completion <install|bash|zsh|fish>", &run_completion},
         {"compiler", "show or change minimum compiler versions <set|verify>", &run_compiler},
@@ -116,6 +117,10 @@ int run_main(std::span<const std::string> args) {
                                 result.has_value() ? "ok" : "error", ms));
 
     if (!result.has_value()) {
+        // The program that failed has already said why; cup only relays how.
+        if (error::is_exit(result.error())) {
+            return result.error().exit_status();
+        }
         if (const auto& err = result.error(); error::is_abort(err)) {
             ui::err("aborted.");
         } else {

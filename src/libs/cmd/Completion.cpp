@@ -29,6 +29,11 @@ constexpr std::array<std::string_view, 6> kModeCommands{"configure", "build", "r
 // kInitFlags are `cup init`'s flags (see Init.cpp's parse_init_args).
 constexpr std::array<std::string_view, 2> kInitFlags{"--std", "--build-tool"};
 
+// Task names live in each project's cup.toml, so the scripts ask cup for them
+// at completion time instead of carrying a list. Only the word right after
+// `task` is completed: the rest belongs to the task's own command.
+const std::string kTaskNamesCommand = "cup task " + std::string(kTaskNamesFlag);
+
 // ps_list renders strings as a PowerShell array literal: @('a', 'b').
 template <typename Range>
 std::string ps_list(const Range& parts) {
@@ -224,6 +229,8 @@ std::string bash_completion() {
     out += "        init) COMPREPLY=( $(compgen -W \"" + join(kInitFlags, " ") + "\" -- \"$cur\") );;\n";
     out += "        compiler) COMPREPLY=( $(compgen -W \"show set verify\" -- \"$cur\") );;\n";
     out += "        docker) COMPREPLY=( $(compgen -W \"new build push\" -- \"$cur\") );;\n";
+    out += R"sh(        task) if [ "$COMP_CWORD" -eq 2 ]; then COMPREPLY=( $(compgen -W "$()sh" +
+           kTaskNamesCommand + R"sh( 2>/dev/null)" -- "$cur") ); fi;;)sh" + "\n";
     out += "        template) COMPREPLY=( $(compgen -W \"list new\" -- \"$cur\") );;\n";
     out += "        completion) COMPREPLY=( $(compgen -W \"bash zsh fish powershell install\" -- \"$cur\") );;\n";
     out += "    esac\n";
@@ -249,6 +256,8 @@ std::string zsh_completion() {
     out += "        init) compadd -- " + join(kInitFlags, " ") + ";;\n";
     out += "        compiler) compadd -- show set verify;;\n";
     out += "        docker) compadd -- new build push;;\n";
+    out += "        task) (( CURRENT == 3 )) && compadd -- ${(f)\"$(" + kTaskNamesCommand +
+           " 2>/dev/null)\"};;\n";
     out += "        template) compadd -- list new;;\n";
     out += "        completion) compadd -- bash zsh fish powershell install;;\n";
     out += "    esac\n";
@@ -266,14 +275,24 @@ std::string fish_completion() {
         out += "complete -c cup -n __fish_use_subcommand -a " + c.name + " -d " + fish_quote(c.summary) +
                "\n";
     }
-    out += "complete -c cup -n '__fish_seen_subcommand_from add' -a '" + join(kCategories, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from " + join(kModeCommands, " ") + "' -a '" +
-           join(kBuildModes, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from init' -a '" + join(kInitFlags, " ") + "'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from compiler' -a 'show set verify'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from docker' -a 'new build push'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from template' -a 'list new'\n";
-    out += "complete -c cup -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell install'\n";
+    // after offers candidates once one of commands is on the line — unless it is
+    // there as a task's name, which may be a built-in's (`cup task build`).
+    const auto after = [&out](std::string_view commands, std::string_view candidates) {
+        out += std::format(
+            "complete -c cup -n '__fish_seen_subcommand_from {}; "
+            "and not __fish_seen_subcommand_from task' -a '{}'\n",
+            commands, candidates);
+    };
+    after("add", join(kCategories, " "));
+    after(join(kModeCommands, " "), join(kBuildModes, " "));
+    after("init", join(kInitFlags, " "));
+    after("compiler", "show set verify");
+    after("docker", "new build push");
+    after("template", "list new");
+    after("completion", "bash zsh fish powershell install");
+    out += "complete -c cup -n 'set -l words (commandline -opc); test (count $words) -eq 2; "
+           "and test $words[2] = task' -a '(" +
+           kTaskNamesCommand + " 2>/dev/null)'\n";
     return out;
 }
 
@@ -293,6 +312,9 @@ std::string powershell_completion() {
     out += "            'init' { " + ps_list(kInitFlags) + " }\n";
     out += "            'compiler' { @('show', 'set', 'verify') }\n";
     out += "            'docker' { @('new', 'build', 'push') }\n";
+    out += "            'task' { if ($words.Count -eq 2 -or ($words.Count -eq 3 -and "
+           "$wordToComplete -ne '')) { @(" +
+           kTaskNamesCommand + " 2>$null) } else { @() } }\n";
     out += "            'template' { @('list', 'new') }\n";
     out += "            'completion' { @('bash', 'zsh', 'fish', 'powershell', 'install') }\n";
     out += "            { $_ -in " + ps_list(kModeCommands) + " } { " + ps_list(kBuildModes) + " }\n";
